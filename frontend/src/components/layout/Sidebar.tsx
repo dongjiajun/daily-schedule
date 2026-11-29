@@ -43,8 +43,9 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </h1>
         {onNavigate && (
           <button
+            type="button"
             onClick={onNavigate}
-            className="md:hidden p-1.5 rounded-lg text-foreground-muted hover:text-foreground-secondary hover:bg-hover transition-colors"
+            className="md:hidden p-1.5 rounded-lg text-foreground-muted hover:text-foreground-secondary hover:bg-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             aria-label="关闭侧边栏"
           >
             <X className="w-4 h-4" />

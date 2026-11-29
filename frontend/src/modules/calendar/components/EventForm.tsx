@@ -18,6 +18,7 @@ import {
 import { cn } from '@/core/lib/utils'
 import { PRESET_COLORS } from '@daily-schedule/shared'
 import { ChevronDown } from 'lucide-react'
+import { getPresetColorLabel } from '../lib/colorLabels'
 
 export interface EventFormValues {
   title: string
@@ -230,20 +231,30 @@ export function EventForm({ initialValues, categories, tags, onSubmit, loading }
         </div>
         <div className="space-y-1.5">
           <Label>颜色{categoryId !== undefined ? '（继承自分类）' : ''}</Label>
-          <div className={cn('flex items-center gap-1.5 flex-wrap', categoryId !== undefined && 'opacity-50 pointer-events-none')}>
-            {PRESET_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setColor(c)}
-                className={cn(
-                  'w-7 h-7 rounded-full transition-all',
-                  color === c && 'ring-2 ring-offset-1 ring-focus scale-110'
-                )}
-                style={{ backgroundColor: c }}
-                disabled={categoryId !== undefined}
-              />
-            ))}
+          <div
+            role="group"
+            aria-label="事件颜色"
+            className={cn('flex items-center gap-1.5 flex-wrap', categoryId !== undefined && 'opacity-50 pointer-events-none')}
+          >
+            {PRESET_COLORS.map((c, idx) => {
+              const label = getPresetColorLabel(c, idx)
+              const selected = color === c
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setColor(c)}
+                  aria-label={`选择颜色：${label}`}
+                  aria-pressed={selected}
+                  className={cn(
+                    'w-7 h-7 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-focus',
+                    selected && 'ring-2 ring-offset-1 ring-focus scale-110'
+                  )}
+                  style={{ backgroundColor: c }}
+                  disabled={categoryId !== undefined}
+                />
+              )
+            })}
           </div>
         </div>
       </div>

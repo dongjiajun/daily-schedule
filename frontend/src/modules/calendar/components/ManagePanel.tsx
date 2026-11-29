@@ -22,6 +22,7 @@ import {
 import { useTags, useCreateTag, useUpdateTag, useDeleteTag } from '../hooks/useTags'
 import { cn } from '@/core/lib/utils'
 import { PRESET_COLORS } from '@daily-schedule/shared'
+import { getPresetColorLabel } from '../lib/colorLabels'
 
 const VIEW_LABELS: Record<CalendarView, string> = { month: '月', week: '周', day: '日', agenda: '议程' }
 
@@ -55,19 +56,25 @@ interface ItemListProps {
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
   return (
-    <div className="flex items-center gap-1.5 flex-wrap">
-      {PRESET_COLORS.map((color) => (
-        <button
-          key={color}
-          type="button"
-          onClick={() => onChange(color)}
-          className={cn(
-            'w-5 h-5 rounded-full transition-all',
-            value === color && 'ring-2 ring-offset-1 ring-focus scale-110'
-          )}
-          style={{ backgroundColor: color }}
-        />
-      ))}
+    <div role="group" aria-label="选择颜色" className="flex items-center gap-1.5 flex-wrap">
+      {PRESET_COLORS.map((color, idx) => {
+        const label = getPresetColorLabel(color, idx)
+        const selected = value === color
+        return (
+          <button
+            key={color}
+            type="button"
+            onClick={() => onChange(color)}
+            aria-label={`选择颜色：${label}`}
+            aria-pressed={selected}
+            className={cn(
+              'w-5 h-5 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-focus',
+              selected && 'ring-2 ring-offset-1 ring-focus scale-110'
+            )}
+            style={{ backgroundColor: color }}
+          />
+        )
+      })}
     </div>
   )
 }

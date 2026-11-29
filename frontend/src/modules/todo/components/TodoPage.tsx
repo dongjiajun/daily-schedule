@@ -9,10 +9,11 @@ import { ListView } from './ListView'
 import { TaskForm } from './TaskForm'
 import { Skeleton } from '@/core/components/ui/skeleton'
 import { EmptyState } from '@/core/components/ui/empty-state'
+import { Button } from '@/core/components/ui/button'
 
 export default function TodoPage() {
   const { viewMode, setViewMode } = useTodoStore()
-  const { data: tasks = [], isLoading, isError } = useTasks()
+  const { data: tasks = [], isLoading, isError, isFetching, refetch } = useTasks()
   const [editTask, setEditTask] = useState<TaskProfile | null>(null)
   const [showNewForm, setShowNewForm] = useState(false)
   const handleNewTask = useCallback(() => setShowNewForm(true), [])
@@ -31,7 +32,24 @@ export default function TodoPage() {
   }
 
   if (isError) {
-    return <EmptyState title="加载失败" description="请刷新页面重试" />
+    return (
+      <EmptyState
+        title="加载失败"
+        description="无法获取任务列表，请稍后重试"
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void refetch()
+            }}
+            disabled={isFetching}
+          >
+            {isFetching ? '重试中…' : '重试'}
+          </Button>
+        }
+      />
+    )
   }
 
   return (

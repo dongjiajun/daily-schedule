@@ -62,4 +62,4 @@
 
 能力覆盖：Event 状态闭环 / 日历拖拽与标签筛选 / 23 套主题（5 基础 + 18 节日）与 6 种特效 / JWT + SSE Cookie + ICS + PWA + 移动端适配 / 宠物养成（游走・昼夜节律・经济闭环・装扮・状态持久化）/ 三列任务看板 / 微信小程序（登录・日历月视图・任务・宠物）/ 路由懒加载分片。
 
-测试基线：后端 45 类 354 用例（`<!-- DOCS-CHECK: backend-test-classes=45 -->`）+ 前端 59 文件 318 用例（`<!-- DOCS-CHECK: frontend-test-files=59 -->`）+ Playwright E2E 16 文件 75 用例（`<!-- DOCS-CHECK: e2e-files=16 -->`）+ 小程序 8 文件 86 用例 + 共享包 8 文件 117 用例。
+测试基线：后端 45 类 354 用例（`<!-- DOCS-CHECK: backend-test-classes=45 -->`）+ 前端 59 文件 325 用例（`<!-- DOCS-CHECK: frontend-test-files=59 -->`）+ Playwright E2E 16 文件 75 用例（`<!-- DOCS-CHECK: e2e-files=16 -->`）+ 小程序 8 文件 86 用例 + 共享包 8 文件 117 用例。

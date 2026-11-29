@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Menu } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -10,6 +10,9 @@ import { useShellStore } from '@/core/store/shellStore'
 import { moduleRegistry } from '@/core/lib/moduleRegistry'
 import { useSseNotifications } from '@/core/hooks/useSseNotifications'
 import { useGlobalShortcuts } from '@/core/hooks/useGlobalShortcuts'
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 function RouteFallback() {
   return (
@@ -33,6 +36,64 @@ export function AppShell() {
   const sidebarOpen = useShellStore((s) => s.sidebarOpen)
   const setSidebarOpen = useShellStore((s) => s.setSidebarOpen)
   const globalOverlays = moduleRegistry.getGlobalOverlays()
+  const drawerRef = useRef<HTMLDivElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const prevSidebarOpenRef = useRef(false)
+
+  useEffect(() => {
+    const wasOpen = prevSidebarOpenRef.current
+    prevSidebarOpenRef.current = sidebarOpen
+
+    if (!sidebarOpen) {
+      if (wasOpen) {
+        menuButtonRef.current?.focus()
+      }
+      return
+    }
+
+    const drawerEl = drawerRef.current
+    if (drawerEl) {
+      const focusables = Array.from(drawerEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+      if (focusables.length > 0) {
+        focusables[0].focus()
+      } else {
+        drawerEl.focus()
+      }
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setSidebarOpen(false)
+        return
+      }
+      if (e.key !== 'Tab' || !drawerRef.current) return
+
+      const focusables = Array.from(drawerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+      if (focusables.length === 0) {
+        e.preventDefault()
+        drawerRef.current.focus()
+        return
+      }
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      const active = document.activeElement as HTMLElement | null
+
+      if (!active || !drawerRef.current.contains(active)) {
+        e.preventDefault()
+        first.focus()
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [sidebarOpen, setSidebarOpen])
 
   return (
     <div className="flex h-screen relative"
@@ -56,6 +117,7 @@ export function AppShell() {
         {sidebarOpen && (
           <>
             <motion.div
+              aria-hidden="true"
               className="fixed inset-0 z-30 bg-overlay backdrop-blur-sm md:hidden"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -63,7 +125,13 @@ export function AppShell() {
               onClick={() => setSidebarOpen(false)}
             />
             <motion.div
-              className="fixed inset-y-0 left-0 z-40 md:hidden"
+              ref={drawerRef}
+              id="mobile-sidebar-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label="导航菜单"
+              tabIndex={-1}
+              className="fixed inset-y-0 left-0 z-40 md:hidden focus:outline-none"
               initial={{ x: -260 }}
               animate={{ x: 0 }}
               exit={{ x: -260 }}
@@ -79,9 +147,13 @@ export function AppShell() {
         <div className="h-full bg-surface/90 backdrop-blur rounded-2xl shadow-float border border-border-subtle overflow-hidden relative">
           {/* 移动端打开侧边栏按钮 */}
           <button
+            ref={menuButtonRef}
+            type="button"
             data-pet-avoid="mobile-menu"
+            aria-expanded={sidebarOpen}
+            aria-controls="mobile-sidebar-drawer"
             onClick={() => setSidebarOpen(true)}
-            className="md:hidden absolute left-3 bottom-3 z-20 w-11 h-11 rounded-full bg-accent text-accent-fg shadow-float flex items-center justify-center"
+            className="md:hidden absolute left-3 bottom-3 z-20 w-11 h-11 rounded-full bg-accent text-accent-fg shadow-float flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
             aria-label="打开侧边栏"
           >
             <Menu className="w-5 h-5" />

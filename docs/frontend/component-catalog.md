@@ -8,7 +8,7 @@ ErrorBoundary（最外层错误捕获）
     └── BrowserRouter
         └── useRoutes (动态路由，从 moduleRegistry.getRoutes() 装配)
             └── /* → AuthGuard（未认证内联渲染 LoginPage）
-                └── AppShell（全站挂载 useSseNotifications + useGlobalShortcuts「?」；ErrorBoundary key={pathname} + Suspense 骨架占位包裹 Outlet；移动端菜单按钮 data-pet-avoid）
+                └── AppShell（全站挂载 useSseNotifications + useGlobalShortcuts「?」；ErrorBoundary key={pathname} + Suspense 骨架占位包裹 Outlet；移动端抽屉支持 dialog 无障碍与 Esc/焦点管理；移动端菜单按钮 data-pet-avoid）
                     ├── Sidebar（通用 Shell，data-pet-avoid 宠物硬避让区）
                     │   ├── Logo + 应用标题
                     │   ├── ModuleNav（从 moduleRegistry.getAll() 动态渲染）
@@ -85,7 +85,8 @@ frontend/src/
 │       ├── store/
 │       │   └── calendarStore.ts
 │       └── lib/
-│           └── ics.ts
+│           ├── ics.ts
+│           └── colorLabels.ts     # 预设色板中文无障碍标签映射
 │   └── pet/                  # 宠物模块
 │       ├── components/       # RoamingPet/PetAvatar/SvgAvatar/PetBubble/
 │       │                     #   PetStatus/PetSelection/ParticleBurst/
