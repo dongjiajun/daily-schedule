@@ -1,34 +1,31 @@
-# API 规范
+# API 概览
 
-> **唯一真相源**: `specs/openapi.yaml`  
+> **唯一真相源**: [OpenAPI 契约](../../specs/openapi.yaml)  
 > **当前 API 版本**: 3.5.1  
-> **变更历史**: `specs/CHANGELOG.md`  
-> 本文档提供叙事性说明与使用示例；Schema 细节与端点定义以 OpenAPI 文件为准。
+> **变更历史**: [契约变更日志](../../specs/CHANGELOG.md)  
+> 本文档提供端点概览、鉴权边界与调用示例；字段校验细节以 OpenAPI 契约为准，架构与链路设计见 [系统架构文档](../architecture.md)。
 
 Base URL: `/api/v1`
 
 ## 认证
 
-所有端点（除 `/auth/register`、`/auth/login`、`/auth/refresh`、`/auth/wechat-login`、`/sse/notifications`）需携带 JWT：
-
-```
-Authorization: Bearer <accessToken>
-```
-
-Token 通过注册/登录获取，access token 有效期 15 分钟，refresh token 有效期 7 天。前端 `authInterceptor.ts` 自动注入 Bearer 并在过期前 30 秒静默续签。
+- **公开端点**：`/auth/register`、`/auth/login`、`/auth/refresh`、`/auth/wechat-login`（无需凭据）。
+- **JWT Bearer 端点**：除上述公开端点外，其余 REST 端点（含 `/auth/logout` 与 `/auth/me`）均须携带请求头 `Authorization: Bearer <accessToken>`。
+- **SSE 端点**：`/sse/notifications` **同样需要认证**，但因浏览器 `EventSource` 不支持自定义请求头，通过 `dsa_sse_session` HttpOnly Cookie 鉴权（而非 Bearer 头）。
+- **令牌有效期**：access token 15 分钟，refresh token 7 天。Web 端 `authInterceptor.ts` 自动注入 Bearer、于过期前 30s 单飞静默续签并在 REST 返回 `401` 时强制登出。
 
 ### 认证端点
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/auth/register` | 注册（需 username + email + password，可选 displayName），返回 `LoginResponse` |
-| POST | `/auth/login` | 登录（usernameOrEmail + password），返回 `LoginResponse` 并下发 `dsa_sse_session` Cookie |
-| POST | `/auth/refresh` | 用 refresh token 续签，返回新的 `LoginResponse` |
-| POST | `/auth/wechat-login` | 微信小程序登录（`{ code }`），未注册自动开户（静默注册），返回 `LoginResponse`；code 无效 → 400，微信上游错误 → 502 |
-| POST | `/auth/logout` | 注销（清除 SSE Cookie），返回 204 |
-| GET | `/auth/me` | 获取当前用户信息 `UserResponse` |
+| POST | `/auth/register` | 注册（需 `username` + `email` + `password`，可选 `displayName`），返回 `LoginResponse` 并签发 `dsa_sse_session` Cookie |
+| POST | `/auth/login` | 登录（`usernameOrEmail` + `password`），返回 `LoginResponse` 并签发 `dsa_sse_session` Cookie |
+| POST | `/auth/refresh` | 使用 refresh token 续签，返回新的 `LoginResponse` 并同步刷新 `dsa_sse_session` Cookie（契约补标见技术债） |
+| POST | `/auth/wechat-login` | 微信小程序登录（`{ "code": "..." }`），按 `openid` 静默登录或开户；`code` 无效返回 `400`，微信上游错误返回 `502` |
+| POST | `/auth/logout` | 需认证；注销并清除 `dsa_sse_session` Cookie，返回 `204` |
+| GET | `/auth/me` | 需认证；返回当前用户信息 `UserResponse` |
 
-**LoginResponse 结构**：
+**`LoginResponse` 示例**：
 
 ```json
 {
@@ -39,7 +36,7 @@ Token 通过注册/登录获取，access token 有效期 15 分钟，refresh tok
 }
 ```
 
-**注册请求示例**：
+**注册与登录请求示例**：
 
 ```json
 {
@@ -50,16 +47,6 @@ Token 通过注册/登录获取，access token 有效期 15 分钟，refresh tok
 }
 ```
 
-**微信登录请求示例**（小程序 `wx.login` 的 code，5 分钟有效、一次性）：
-
-```json
-{
-  "code": "0b1xK4testlogin-code"
-}
-```
-
-**登录请求示例**（支持用户名或邮箱二选一）：
-
 ```json
 {
   "usernameOrEmail": "admin",
@@ -67,31 +54,34 @@ Token 通过注册/登录获取，access token 有效期 15 分钟，refresh tok
 }
 ```
 
-## 响应约定
+```json
+{
+  "code": "0b1xK4testlogin-code"
+}
+```
 
-成功响应直接返回业务数据，HTTP 状态码承载语义：
+## 响应与错误码约定
+
+成功响应直接返回业务对象或数组（不包外层壳），HTTP 状态码承载语义：
 
 | 场景 | 状态码 | 响应体 |
 |------|--------|--------|
-| 查询单条 | 200 | 对象（如 `EventResponse`、`CategoryResponse`） |
-| 查询列表 | 200 | 数组（无需解包，直接 `T[]`） |
-| 创建成功 | 201 | 创建后的对象 |
-| 更新成功 | 200 | 更新后的对象 |
-| 删除成功 | 204 | 无响应体 |
-| 参数错误 | 400 | `ApiResponse { code, message }` |
-| 未认证/Token 失效 | 401 | `ApiResponse` |
-| 无权访问 | 403 | `ApiResponse` |
+| 查询单条 / 更新 | 200 | 业务对象（如 `EventResponse`、`PetProfile`） |
+| 查询列表 | 200 | 数组 `T[]` |
+| 创建成功 | 201 | 创建后的业务对象 |
+| 删除 / 幂等清除 | 204 | 无响应体 |
+| 参数校验或余额不足 | 400 | `ApiResponse { code, message }` |
+| 未认证 / 凭据无效 | 401 | 过滤器拦截返回 Servlet 401；`InvalidCredentialsException` 返回 `ApiResponse` |
 | 资源不存在 | 404 | `ApiResponse` |
-| 资源冲突（重名等） | 409 | `ApiResponse` |
-| 服务端错误 | 500 | `ApiResponse` |
+| 资源冲突（重名/重复创建） | 409 | `ApiResponse` |
+| 服务端内部错误 | 500 | `ApiResponse` |
+| 外部上游异常（微信接口） | 502 | `ApiResponse` |
 
-错误响应示例：
+错误响应示例（`message` 末尾附带 `（requestId: xxx）` 链路追踪后缀）：
 
 ```json
-{ "code": 409, "message": "分类名称已存在: 工作" }
+{ "code": 409, "message": "分类名称已存在: 工作 （requestId: a1b2c3d4）" }
 ```
-
-**request-id 链路（v3.5 可观测性）**：所有响应携带 `X-Request-Id` 头（客户端可传入，≤64 字符，缺省由服务端生成 UUID）。错误响应的 `message` 末尾携带 `（requestId: xxx）` 后缀，用户凭响应即可在后端日志中检索对应请求的完整堆栈。
 
 ## 日程 Event
 
@@ -99,18 +89,27 @@ Token 通过注册/登录获取，access token 有效期 15 分钟，refresh tok
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| start | datetime | **是** | 查询起始时间 |
-| end | datetime | **是** | 查询结束时间 |
-| categoryId | int | 否 | 按分类过滤 |
-| tagId | int | 否 | 按标签过滤（v3.1 新增） |
-| status | string | 否 | 按状态过滤：`PLANNED` / `COMPLETED` / `CANCELLED`（v3.1 新增） |
-| keyword | string | 否 | 搜索标题、描述、地点 |
-| page | int | 否 | 页码，默认 1 |
-| size | int | 否 | 每页条数，默认 50 |
+| `start` | datetime | **是** | 查询起始时间 |
+| `end` | datetime | **是** | 查询结束时间 |
+| `categoryId` | int | 否 | 按分类过滤 |
+| `tagId` | int | 否 | 按标签过滤 |
+| `status` | string | 否 | `PLANNED` / `COMPLETED` / `CANCELLED` |
+| `keyword` | string | 否 | 模糊匹配标题、描述、地点 |
+| `page` | int | 否 | 页码，默认 `1` |
+| `size` | int | 否 | 每页条数，默认 `50` |
 
-返回 `EventResponse[]` 数组，每个含完整 `tags`（name + color）、`categoryName`、`categoryColor`。
+返回 `EventResponse[]`，每条均包含完整 `tags`（`name` + `color`）、`categoryName`、`categoryColor`。
 
-### 创建 `POST /events`
+### 创建与变更
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/events` | 创建日程（返回 `201`）；自动检测同用户时间重叠的 `PLANNED` 日程（`COMPLETED`/`CANCELLED` 不参与冲突检测与提醒） |
+| GET | `/events/{id}` | 查询单个日程 |
+| PUT | `/events/{id}` | 全字段更新（支持日历拖拽改期/拉伸时长及状态切换） |
+| DELETE | `/events/{id}` | 删除日程（返回 `204`） |
+
+`POST /events` 请求示例：
 
 ```json
 {
@@ -127,60 +126,28 @@ Token 通过注册/登录获取，access token 有效期 15 分钟，refresh tok
 }
 ```
 
-创建时自动检测时间冲突（相同用户、时间重叠的 PLANNED 事件）。已完成的日程（COMPLETED / CANCELLED）不参与冲突检测，也不触发提醒。
+## 分类 Category 与标签 Tag
 
-### 更新 `PUT /events/{id}`
-
-与创建相同的请求体，支持修改所有字段。拖拽日历或拉伸时长时前端调用此接口。
-
-### 其他端点
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/events/{id}` | 查询单个日程 |
-| DELETE | `/events/{id}` | 删除日程（204） |
-
-## 分类 Category
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/categories` | 获取当前用户所有分类，返回数组 |
-| POST | `/categories` | 创建（需 name，可选 color + description），201 |
-| PUT | `/categories/{id}` | 更新，200 |
-| DELETE | `/categories/{id}` | 删除，204 |
-
-- 用户内分类名唯一（v3.0+ 施加 `UNIQUE(user_id, name)`）
-- 创建/更新同名返回 409
-- 列表结果有 Caffeine 缓存（5 分钟），写操作自动驱逐
-
-## 标签 Tag
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/tags` | 获取当前用户所有标签，返回数组 |
-| POST | `/tags` | 创建（需 name，可选 color），201 |
-| PUT | `/tags/{id}` | 更新，200 |
-| DELETE | `/tags/{id}` | 删除，204 |
-
-与 Category 相同：用户内名称唯一，有 Caffeine 缓存，写操作驱逐。
+| 资源 | 端点集合 | 说明 |
+|------|----------|------|
+| 分类 | `GET /categories`、`POST /categories`、`PUT /categories/{id}`、`DELETE /categories/{id}` | 用户内 `UNIQUE(user_id, name)`，重名返回 `409`；列表有 Caffeine 5 分钟缓存，写操作按 `userId` 驱逐 |
+| 标签 | `GET /tags`、`POST /tags`、`PUT /tags/{id}`、`DELETE /tags/{id}` | 同上（用户内唯一名称 + Caffeine 缓存与驱逐） |
 
 ## 通知 Notification（SSE）
 
-```
+```text
 GET /api/v1/sse/notifications
 ```
 
-**鉴权方式**：通过登录时下发的 `dsa_sse_session` HttpOnly Cookie（浏览器 EventSource 不支持自定义 header，故不复用 Bearer）。
+- **鉴权与重连**：通过登录/注册/续签下发的 `dsa_sse_session` HttpOnly Cookie 认证；前端 `useSseNotifications` 断线后指数退避重连（上限 30s）。完整调度时序见 [系统架构文档](../architecture.md)。
 
-**推送的命名事件**：
-
-| 事件名 | data | 说明 |
-|--------|------|------|
+| 事件名 | `data` 格式 | 说明 |
+|--------|-------------|------|
 | `connect` | `"connected"` | 连接建立成功 |
-| `reminder` | `ReminderEvent` JSON | 日程提醒（仅推送给该 event 所属用户） |
-| `heartbeat` | `"ping"` | 30 秒心跳保活 |
+| `reminder` | `ReminderEvent` JSON | 提前提醒（仅推送给事件所属用户，依赖 `last_reminded_at` 幂等） |
+| `heartbeat` | `"ping"` | 30s 心跳保活 |
 
-**ReminderEvent 结构**：
+`ReminderEvent` 示例：
 
 ```json
 {
@@ -191,131 +158,116 @@ GET /api/v1/sse/notifications
 }
 ```
 
-**提醒触发逻辑**（后端 `ReminderScheduler`，30 秒轮询）：
+## 宠物 Pet
 
-1. 查询未来 1 小时内设有 `reminderMinutes` 的 PLANNED 日程
-2. 当前时间距 `startTime - reminderMinutes` 在 ±30 秒窗口内触发
-3. 写入 `last_reminded_at` 实现幂等（同一次提醒不重复推送）
-4. COMPLETED / CANCELLED 日程**不触发**提醒
-
-**前端重连**：`useSseNotifications` hook 负责连接管理，断开后指数退避自动重连。v3.0+ 不再使用 `?token=` 查询参数，依赖 Cookie 自动认证。
-
-## 宠物 Pet（v3.2 新增）
-
-### 创建宠物 `POST /pets/me`
-
-```json
-// Request
-{ "species": "ORANGE_CAT", "name": "大橘" }
-// Response 201
-{ "id": 1, "species": "ORANGE_CAT", "name": "大橘", "mood": 100, "hunger": 100, "coins": 100, "level": 1, "experience": 0 }
-```
-
-- 每用户仅限一只宠物，重复创建返回 409
-- species: `ORANGE_CAT` | `SHIBA_INU`
-
-### 查看宠物 `GET /pets/me`
-
-返回完整 PetProfile（id / species / name / experience / level / mood / hunger / coins / currentAccessory / lastInteractedAt / createdAt）。无宠物时返回 404。
-
-### 更新宠物 `PUT /pets/me`
-
-v1 仅支持改名：`{ "name": "二橘" }`
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/pets/me` | 创建宠物（`species`: `ORANGE_CAT` \| `SHIBA_INU`，每用户限一只，重复返回 `409`） |
+| GET | `/pets/me` | 获取当前用户 `PetProfile`；未领养返回 `404` |
+| PUT | `/pets/me` | 更新宠物信息（当前仅支持修改名称：`{ "name": "二橘" }`） |
+| POST | `/pets/me/interact` | 宠物互动（`FEED` / `PLAY`） |
+| POST | `/pets/me/rewards` | 幂等行为奖励发放（`TASK_COMPLETED` \| `EVENT_COMPLETED` \| `EVENT_CANCELLED` \| `FOCUS_COMPLETED` \| `DAILY_CHECKIN` \| `HABIT_CHECKED`） |
+| DELETE | `/pets/me/accessory` | 取下当前装备配饰（`current_accessory` 置 `NULL`，幂等返回 `204`；无宠物返回 `404`） |
 
 ### 互动 `POST /pets/me/interact`
 
+喂食请求与响应示例：
+
 ```json
-// Request - 喂食
 { "type": "FEED", "itemId": 1, "quantity": 1 }
-// Request - 玩耍
+```
+
+```json
 { "type": "PLAY", "quantity": 1 }
-// Response
-{ "moodChange": 25, "hungerChange": -10, "experienceGain": 15, "coinChange": 0, "newMood": 95, "newHunger": 70, "newExperience": 15, "newCoins": 100 }
 ```
 
-- FEED 需指定 `itemId`（商品 ID），不指定则默认最便宜食物。专注币不足时返回 400。
-- PLAY 免费，不消耗专注币
-
-### 行为奖励 `POST /pets/me/rewards`（v3.4 新增）
-
 ```json
-// Request
-{ "source": "TASK_COMPLETED", "refId": "42" }
-// Response 200（首次发放）
-{ "granted": true, "coinChange": 10, "experienceGain": 20, "moodChange": 0, "newCoins": 110, "newExperience": 20, "newMood": 80 }
-// Response 200（幂等重复 / 无宠物）
-{ "granted": false, "coinChange": 0, "experienceGain": 0, "moodChange": 0, "newCoins": 0, "newExperience": 0, "newMood": 0 }
+{
+  "moodChange": 25,
+  "hungerChange": -10,
+  "experienceGain": 15,
+  "coinChange": 0,
+  "newMood": 95,
+  "newHunger": 70,
+  "newExperience": 15,
+  "newCoins": 100
+}
 ```
 
-- source: `TASK_COMPLETED` | `EVENT_COMPLETED` | `EVENT_CANCELLED` | `FOCUS_COMPLETED` | `DAILY_CHECKIN` | `HABIT_CHECKED`
-- refId（≤64 字符）为幂等键：同一 (source, refId) 仅发放一次，重复请求返回 `granted=false`
-- 无宠物时同样返回 `granted=false`，不阻断调用方流程
-- 任务/日程完成的奖励由后端在状态迁移事务内自动发放（无需前端调用）；本端点供专注/签到/习惯等前端事件桥接使用
+- **当前后端运行行为注意**：
+  1. `FEED` 未传 `itemId` 时，当前后端按 `id ASC` 选取首个 `FOOD` 物品（即 `id=1` 小鱼干，价格 `10`），而非最便宜物品（`id=6` 玩具球，价格 `5`）。
+  2. `PetController` 当前未透传请求中的 `quantity`，每次互动固定按 `1` 结算；`PLAY` 免费不消耗专注币。
+  3. 上述两点与 `specs/openapi.yaml` 描述的对齐已登记至 [技术债清单](../planning/tech-debt-backlog.md)。
 
-## 商店 Shop（v3.2 新增）
+### 行为奖励 `POST /pets/me/rewards`
 
-### 物品列表 `GET /shop/items`
-
-返回 ShopItem 数组：`[{ "id": 1, "name": "小鱼干", "type": "FOOD", "price": 10, "effectMood": 5, "effectHunger": 20, "effectExperience": 3 }, ...]`
-
-### 购买 `POST /shop/purchase`
+请求示例（`refId` ≤ 64 字符，`(pet_id, source, ref_id)` 唯一键保证幂等）：
 
 ```json
-// Request（食物，支持批量）
+{ "source": "FOCUS_COMPLETED", "refId": "2026-08-17-1" }
+```
+
+首次发放返回 `granted: true` 与变动值；重复请求或无宠物时静默返回 `granted: false`（HTTP `200`，不阻断调用方）。任务/日程状态的奖励由后端事务内自动触发，本端点供专注/签到/习惯等前端事件桥接调用。
+
+## 商店 Shop
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/shop/items` | 获取全部食物与配饰目录（`ShopItem[]`） |
+| POST | `/shop/purchase` | 购买食物（支持批量，即时消费）或配饰（`quantity` 固定 `1`，购买即装备） |
+
+食物批量购买示例：
+
+```json
 { "itemId": 1, "quantity": 2 }
-// Response
-{ "success": true, "itemName": "小鱼干", "quantity": 2, "totalCost": 20, "newCoins": 80, "newMood": 90, "newHunger": 100, "newExperience": 6 }
-
-// Request（配饰，购买即装备，quantity 固定 1）
-{ "itemId": 7, "quantity": 1 }
-// Response
-{ "success": true, "itemName": "巫师帽", "quantity": 1, "totalCost": 40, "newCoins": 60, "equippedAccessoryId": 7 }
 ```
-
-- FOOD 即时消费模式：购买即使用，效果立即应用到宠物（v3.5 数值钳制下沉领域层）
-- ACCESSORY 购买即装备：写入 `pets.current_accessory`（覆盖旧装备），`equippedAccessoryId` 回传配饰 id；`quantity > 1` 返回 400
-- 专注币不足返回 400
-
-### 取下配饰 `DELETE /pets/me/accessory`（v3.5 新增）
-
-`current_accessory` 置 NULL，返回 204。未装备时请求同样返回 204（幂等）；无宠物返回 404。
-
-## 任务 Task（v3.3 新增）
-
-### 查询任务 `GET /tasks`
-
-支持按状态/优先级/标签过滤，返回当前用户任务列表。
-
-```
-GET /api/v1/tasks?status=TODO&priority=HIGH&tagId=1
-```
-
-### 创建任务 `POST /tasks`
 
 ```json
-// Request
+{
+  "success": true,
+  "itemName": "小鱼干",
+  "quantity": 2,
+  "totalCost": 20,
+  "newCoins": 80,
+  "newMood": 90,
+  "newHunger": 100,
+  "newExperience": 6
+}
+```
+
+配饰购买即装备示例（V8 种子中 `id=9` 为 `巫师帽`，`id=7` 为 `年兽皮肤`）：
+
+```json
+{ "itemId": 9, "quantity": 1 }
+```
+
+```json
+{
+  "success": true,
+  "itemName": "巫师帽",
+  "quantity": 1,
+  "totalCost": 40,
+  "newCoins": 60,
+  "equippedAccessoryId": 9
+}
+```
+
+## 任务 Task
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/tasks` | 查询任务列表（可选过滤 `status` / `priority` / `tagId`） |
+| POST | `/tasks` | 创建任务（仅 `title` 必填；默认 `status=TODO`、`priority=MEDIUM`） |
+| PUT | `/tasks/{id}` | 部分更新（仅更新请求中非空字段） |
+| DELETE | `/tasks/{id}` | 删除任务并级联清理 `task_tags`（返回 `204`） |
+| PATCH | `/tasks/{id}/move` | 变更任务状态列（`TODO` \| `IN_PROGRESS` \| `DONE`）与 `sortOrder` |
+
+`POST /tasks` 与 `PATCH /tasks/{id}/move` 请求示例：
+
+```json
 { "title": "买水果", "priority": "HIGH", "dueDate": "2026-07-25", "tagIds": [1, 2] }
-// Response 201
-{ "id": 1, "title": "买水果", "status": "TODO", "priority": "HIGH", "dueDate": "2026-07-25", "sortOrder": 1, "tags": [...], "createdAt": "..." }
 ```
 
-- 仅标题必填，其余字段均可选
-- 默认 status=TODO，priority=MEDIUM
-
-### 更新任务 `PUT /tasks/{id}`
-
-部分更新语义：仅更新请求中提供的字段。
-
-### 删除任务 `DELETE /tasks/{id}`
-
-级联删除 task_tags 关联，返回 204。
-
-### 移动任务 `PATCH /tasks/{id}/move`
-
 ```json
-// Request
 { "status": "IN_PROGRESS", "sortOrder": 3 }
 ```
-
-- 拖拽看板卡片时调用，变更任务状态和排序位置
-- status 为 TODO / IN_PROGRESS / DONE 之一

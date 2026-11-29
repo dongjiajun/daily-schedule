@@ -55,10 +55,12 @@
 
 | 命中分支 / 变更类别 | 目标文档 |
 |---|---|
-| 系统分层、模块通信、缓存/日志/PWA、**微信小程序页面实现**、测试规模 | `docs/architecture.md`（同步本文件测试基线） |
+| 文档总览与索引维护（增删 `docs/` 文档必更） | `docs/README.md` |
+| 系统分层、模块通信、缓存/日志/PWA、测试规模 | `docs/architecture.md`（同步本文件测试基线） |
+| **微信小程序页面实现**、TabBar、工程坑位 | `docs/miniprogram/overview.md` |
 | API 端点、响应/错误契约、版本变更记录 | `docs/api/overview.md`、`specs/CHANGELOG.md` |
-| 表结构、Flyway 迁移（V1–V10）、领域模型 UML | `docs/database/schema.md`、`docs/uml/README.md` |
-| 前端组件/目录、23 套主题设计 token | `docs/frontend/component-catalog.md`、`frontend/src/core/styles/design-tokens.json`（+ `pnpm run ui:check`） |
+| 表结构、Flyway 迁移（V1–V10）、领域模型与状态机 | `docs/database/schema.md`、`docs/uml/README.md` |
+| Web 前端组件/目录、23 套主题设计 token | `docs/frontend/component-catalog.md`、`frontend/src/core/styles/design-tokens.json`（+ `pnpm run ui:check`） |
 | OpenSpec 三层职责、十项 CI 门禁、CLI 升级 SOP | `openspec/specs/openspec-conventions/spec.md` |
 | 版本/功能对外说明、快速开始、阶段规划 | `README.md`、`docs/planning/execution-plan.md` |
 
@@ -66,4 +68,4 @@
 
 ## 当前版本：v3.5.1（2026-08-17）
 
-测试基线：后端 45 类 354 用例（`<!-- DOCS-CHECK: backend-test-classes=45 -->`）+ 前端 59 文件 325 用例（`<!-- DOCS-CHECK: frontend-test-files=59 -->`）+ Playwright E2E 16 文件 75 用例（`<!-- DOCS-CHECK: e2e-files=16 -->`）+ 小程序 8 文件 86 用例 + 共享包 8 文件 117 用例。
+测试基线：后端 45 类 354 用例（`<!-- DOCS-CHECK: backend-test-classes=45 -->`）+ 前端 59 文件 325 用例（`<!-- DOCS-CHECK: frontend-test-files=59 -->`）+ Playwright E2E 16 文件 76 用例（`<!-- DOCS-CHECK: e2e-files=16 -->`）+ 小程序 8 文件 86 用例（`<!-- DOCS-CHECK: miniprogram-test-files=8 -->`）+ 共享包 8 文件 117 用例（`<!-- DOCS-CHECK: shared-test-files=8 -->`）。

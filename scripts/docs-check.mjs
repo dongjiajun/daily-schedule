@@ -3,10 +3,12 @@
  * 文档一致性检查 — 从契约与代码树独立重算事实，与文档声明比对。
  * 用法: node scripts/docs-check.mjs [--self-test]
  *
- * 三类检查:
+ * 五类检查:
  *   1. checkVersion    — openapi.yaml version ↔ docs 4 处版本声明
  *   2. checkEndpoints  — openapi 全部端点 ↔ docs/api/overview.md 出现性
  *   3. checkCounts     — 文档 `<!-- DOCS-CHECK: key=value -->` marker ↔ 代码树现场重算
+ *   4. checkLinks      — docs/、AGENTS.md、README.md 的相对 Markdown 链接有效性
+ *   5. checkDocsIndex  — docs/README.md 覆盖 docs/ 下全部其余 Markdown 文档
  *
  * 任一失败 → 非零退出 + 修复指引。CI: version-check job 内执行。
  */
@@ -118,13 +120,16 @@ function checkEndpoints() {
   }
 
   // 反向：overview 中的完整路径链（如 /api/v1/sse/notifications、/auth/register）
-  // 去 /api/v1 前缀后必须命中 openapi 路径或其前缀，否则告警
+  // 剥离文档/契约 Markdown 链接（如 [...](../architecture.md)）及其余链接目标后匹配，去 /api/v1 前缀后必须命中 openapi 路径或其前缀
+  const overviewText = overview
+    .replace(/\[[^\]]+\]\([^)]+\.(?:md|ya?ml)(?:#[^)]*)?\)/gi, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
   const known = new Set(paths)
   const seen = new Set()
   const chainRe = /\/([a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)*)/gi
-  for (const m of overview.matchAll(chainRe)) {
+  for (const m of overviewText.matchAll(chainRe)) {
     // 跳过 {id} 模板参数后的残留段（如 /tasks/{id}/move 中的 /move）
-    if ('{}'.includes(overview[m.index - 1])) continue
+    if ('{}'.includes(overviewText[m.index - 1])) continue
     const chain = m[1]
     if (seen.has(chain) || ENDPOINT_WHITELIST.has(chain)) continue
     seen.add(chain)
@@ -164,6 +169,14 @@ const COUNTERS = {
   },
   'ui-components': () =>
     walk('frontend/src/core/components/ui', (f) => f.endsWith('.tsx') && !f.includes('/__tests__/')).length,
+  'miniprogram-test-files': () =>
+    walk('apps/miniprogram/src', (f) => /\.(test|spec)\.[jt]sx?$/.test(f)).length,
+  'shared-test-files': () =>
+    walk('packages/shared/src', (f) => /\.(test|spec)\.[jt]sx?$/.test(f)).length,
+  'flyway-migrations': () =>
+    walk('backend/src/main/resources/db/migration', (f) => /\/V\d+__.*\.sql$/.test(f)).length,
+  'holiday-effects': () =>
+    walk('frontend/src/core/components/effects', (f) => f.endsWith('Effect.tsx') && !f.includes('/__tests__/')).length,
   // Phase 2 执行规划进度：解析文档任务行（`- [ ] <kebab-name>`），与 archive 目录名（去日期前缀）求交集
   // 文档移除后 marker 随之消失，此 counter 不会被触发（"全部执行完可移除"）
   'phase2-changes': () => {
@@ -212,6 +225,80 @@ function checkCounts() {
   }
 }
 
+// ── 4. 相对 Markdown 链接检查 ────────────────────────────────────────────
+
+/** 从 Markdown 文本提取相对路径链接目标（跳过围栏代码、行内代码、外链与纯锚点） */
+function extractRelativeLinks(markdown) {
+  const lines = markdown.split(/\r?\n/)
+  const keptLines = []
+  let inFence = false
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence
+      continue
+    }
+    if (!inFence) keptLines.push(line)
+  }
+  const stripped = keptLines.join('\n').replace(/`[^`\n]+`/g, '')
+  const out = []
+  const linkRe = /(?<!!)\[[^\]]*\]\(([^)\n]+)\)/g
+  for (const m of stripped.matchAll(linkRe)) {
+    let raw = m[1].trim()
+    if (!raw) continue
+    if (raw.startsWith('<') && raw.includes('>')) {
+      raw = raw.slice(1, raw.indexOf('>')).trim()
+    } else {
+      raw = raw.replace(/\s+(?:"[^"]*"|'[^']*')\s*$/, '').trim()
+    }
+    if (!raw || raw.startsWith('#')) continue
+    if (/^(https?:|mailto:|file:|data:|javascript:)/i.test(raw)) continue
+    const clean = raw.split('#')[0].split('?')[0].trim()
+    if (clean) out.push(clean)
+  }
+  return out
+}
+
+function checkLinks() {
+  const docFiles = [
+    ...walk('docs', (f) => f.endsWith('.md')),
+    ...['AGENTS.md', 'README.md'].filter((f) => exists(f)),
+  ]
+  for (const file of docFiles) {
+    const baseDir = path.dirname(path.join(ROOT, file))
+    for (const relTarget of extractRelativeLinks(read(file))) {
+      const absTarget = path.resolve(baseDir, relTarget)
+      const relFromRoot = path.relative(ROOT, absTarget)
+      if (relFromRoot.startsWith('..') || path.isAbsolute(relFromRoot) || !fs.existsSync(absTarget)) {
+        FAILURES.push(`[LINKS] ${file} 存在断链 "${relTarget}" — 目标不存在`)
+      }
+    }
+  }
+}
+
+// ── 5. docs/README.md 索引覆盖检查 ───────────────────────────────────────
+
+/** 找出 docs/ 下未被 docs/README.md 索引的孤儿文档（纯函数，供 --self-test） */
+function findUnindexedDocs(allDocs, indexedPaths) {
+  const indexed = new Set(indexedPaths)
+  return allDocs.filter((doc) => doc !== 'docs/README.md' && !indexed.has(doc))
+}
+
+function checkDocsIndex() {
+  if (!exists('docs/README.md')) {
+    FAILURES.push('[INDEX] 缺少 docs/README.md 总索引')
+    return
+  }
+  const indexContent = read('docs/README.md')
+  const indexDir = path.join(ROOT, 'docs')
+  const indexedPaths = extractRelativeLinks(indexContent).map((target) =>
+    path.relative(ROOT, path.resolve(indexDir, target)).split(path.sep).join('/')
+  )
+  const allDocs = walk('docs', (f) => f.endsWith('.md'))
+  for (const orphan of findUnindexedDocs(allDocs, indexedPaths)) {
+    FAILURES.push(`[INDEX] ${orphan} 未在 docs/README.md 中建立索引链接`)
+  }
+}
+
 // ── 自检 ─────────────────────────────────────────────────────────────────
 
 function selfTest() {
@@ -222,6 +309,35 @@ function selfTest() {
     process.exit(1)
   }
   FAILURES.length = before
+
+  // extractRelativeLinks 正负例
+  const sampleMd = [
+    '见 [架构](architecture.md#sse) 与 [API](../api/overview.md "API")',
+    '忽略 [外链](https://example.com) [邮件](mailto:a@b.c) [锚点](#sec) `[内联](missing.md)`',
+    '```md',
+    '[代码块](missing-in-fence.md)',
+    '```',
+  ].join('\n')
+  const links = extractRelativeLinks(sampleMd)
+  if (links.length !== 2 || links[0] !== 'architecture.md' || links[1] !== '../api/overview.md') {
+    console.error(`✗ self-test failed: extractRelativeLinks 解析异常: ${JSON.stringify(links)}`)
+    process.exit(1)
+  }
+
+  // findUnindexedDocs 正负例
+  const orphans = findUnindexedDocs(
+    ['docs/README.md', 'docs/a.md', 'docs/b.md'],
+    ['docs/a.md']
+  )
+  if (orphans.length !== 1 || orphans[0] !== 'docs/b.md') {
+    console.error(`✗ self-test failed: findUnindexedDocs 正例异常: ${JSON.stringify(orphans)}`)
+    process.exit(1)
+  }
+  if (findUnindexedDocs(['docs/README.md', 'docs/a.md'], ['docs/a.md']).length !== 0) {
+    console.error('✗ self-test failed: findUnindexedDocs 负例误报')
+    process.exit(1)
+  }
+
   console.log('✓ self-test OK（检测器工作正常）')
 }
 
@@ -233,6 +349,8 @@ if (isSelfTest) selfTest()
 checkVersion()
 checkEndpoints()
 checkCounts()
+checkLinks()
+checkDocsIndex()
 
 console.log('docs-check: 检查完成')
 for (const w of WARNINGS) console.log(`  ⚠ ${w}`)

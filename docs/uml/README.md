@@ -1,288 +1,239 @@
-# UML 设计图
+# 领域模型与核心状态机
 
-> **领域模型图用于表达实体关系与字段，方法签名以代码为准**（仅修改方法签名而不改实体关系时不必更新本图）。
+> **领域模型图用于表达实体关系与字段，方法签名以代码为准**（仅修改方法签名而不改实体关系时不必更新本图）。  
+> **相关文档**：系统架构与 SSE/契约/模块图见 [../architecture.md](../architecture.md)，数据库表结构与 ER 图见 [../database/schema.md](../database/schema.md)。
 
-## 交互式图（Archify）
+## 核心与日程域模型
 
-自包含 HTML 图，浏览器直接打开（支持暗/亮主题、缩放、聚焦与 PNG/SVG/WebM 导出）；候选规格（含交付快照）在 `docs/diagrams/_drafts/`：
+```mermaid
+classDiagram
+  class User {
+    +Long id
+    +String openid
+    +String username
+    +String email
+    +String passwordHash
+    +String displayName
+    +String avatarUrl
+    +UserStatus status
+    +LocalDateTime lastLoginAt
+  }
 
-| 图 | 说明 |
-|----|------|
-| [domain-model-er.html](../diagrams/domain-model-er.html) | 领域模型 ER：User / Event / Category / Tag / Task / Pet + 关联表（基数与 FK 语义） |
-| [event-status-lifecycle.html](../diagrams/event-status-lifecycle.html) | EventStatus 日程状态生命周期：PLANNED / COMPLETED / CANCELLED + 奖励挂钩 / 回迁 / 删除 |
-| [pet-emotion-lifecycle.html](../diagrams/pet-emotion-lifecycle.html) | 宠物情绪状态机：瞬态循环（happy/excited/sad）+ 稳定态落盘 + 持久化恢复 |
-| [sse-reminder-sequence.html](../diagrams/sse-reminder-sequence.html) | 提醒推送 + SSE 全链路时序：±30s 窗口 / last_reminded_at 幂等 / 心跳 / 退避重连 |
+  class Event {
+    +Long id
+    +String title
+    +String description
+    +LocalDateTime startTime
+    +LocalDateTime endTime
+    +Boolean allDay
+    +String location
+    +String color
+    +Integer reminderMinutes
+    +EventStatus status
+    +Long categoryId
+    +Long userId
+    +Set~Long~ tagIds
+    +List~Tag~ tags
+    +LocalDateTime lastRemindedAt
+    +String categoryName
+    +String categoryColor
+    +isValid() boolean
+    +isOverlapping(Event) boolean
+    +update(Event) void
+  }
 
-其余交互式图（系统架构 / 前端模块平台 / 宠物经济闭环 / 契约管道）见 `docs/architecture.md` 设计文档段。
+  class EventFilter {
+    <<value object>>
+    +Long categoryId
+    +Long tagId
+    +EventStatus status
+    +String keyword
+  }
 
-## 领域模型
+  class Category {
+    +Long id
+    +String name
+    +String color
+    +String description
+    +Long userId
+    +isValid() boolean
+  }
 
-```
-┌──────────────────────────────────────────────────┐
-│                    User                          │
-├──────────────────────────────────────────────────┤
-│ + id: Long                                       │
-│ + openid: String          ── 微信登录（v3.5.1）   │
-│ + username: String                               │
-│ + email: String                                  │
-│ + passwordHash: String                           │
-│ + displayName: String                            │
-│ + avatarUrl: String                              │
-│ + status: UserStatus (ACTIVE/DISABLED/DELETED/SYSTEM) │
-│ + lastLoginAt: LocalDateTime                     │
-│ + createdAt: LocalDateTime                       │
-│ + updatedAt: LocalDateTime                       │
-└──────────────┬───────────────────────────────────┘
-               │ owns (user_id)
-┌──────────────▼───────────────────────────────────┐
-│                    Event                         │
-├──────────────────────────────────────────────────┤
-│ + id: Long                                       │
-│ + title: String                                  │
-│ + description: String                            │
-│ + startTime: LocalDateTime                       │
-│ + endTime: LocalDateTime                         │
-│ + allDay: Boolean                                │
-│ + location: String                               │
-│ + color: String                                  │
-│ + reminderMinutes: Integer                       │
-│ + status: EventStatus (PLANNED/COMPLETED/CANCELLED) │
-│ + categoryId: Long                               │
-│ + userId: Long                                   │
-│ + tagIds: Set<Long>           ── 写路径          │
-│ + tags: List<Tag>             ── 读路径投影      │
-│ + lastRemindedAt: LocalDateTime ── 幂等去重      │
-│ + categoryName: String        ── 读路径投影      │
-│ + categoryColor: String       ── 读路径投影      │
-│ + createdAt: LocalDateTime                       │
-│ + updatedAt: LocalDateTime                       │
-├──────────────────────────────────────────────────┤
-│ + isValid(): boolean                             │
-│ + isOverlapping(Event): boolean                  │
-│ + update(Event): void                            │
-│                                                   │
-│ EventFilter（仓储层查询值对象，非实体）            │
-│  + startTime / endTime / categoryId /            │
-│    tagId / status / keyword / page / size        │
-└──────────────┬───────────────────────────────────┘
-               │ belongs to (category_id)
-┌──────────────▼───────────────────┐
-│           Category               │
-├──────────────────────────────────┤
-│ + id: Long                       │
-│ + name: String                   │
-│ + color: String                  │
-│ + description: String            │
-│ + userId: Long                   │
-│ + createdAt: LocalDateTime       │
-│ + updatedAt: LocalDateTime       │
-├──────────────────────────────────┤
-│ + isValid(): boolean             │
-└──────────────────────────────────┘
-               │
-┌──────────────▼─────────┐    ┌──────────────────┐
-│       EventTag          │    │       Tag        │
-├─────────────────────────┤    ├──────────────────┤
-│ + eventId: Long (PK)    │    │ + id: Long       │
-│ + tagId: Long (PK)      │────│ + name: String   │
-└─────────────────────────┘    │ + color: String  │
-                               │ + userId: Long   │
-                               │ + createdAt: LocalDateTime │
-                               │ + updatedAt: LocalDateTime │
-                               ├──────────────────┤
-                               │ + isValid(): boolean │
-                               └──────────────────┘
+  class Tag {
+    +Long id
+    +String name
+    +String color
+    +Long userId
+    +isValid() boolean
+  }
 
-┌──────────────────────────────────────────────────┐
-│           <<interface>>                          │
-│        NotificationChannel                       │
-├──────────────────────────────────────────────────┤
-│ + send(Event): void                              │
-└──────────────────────┬───────────────────────────┘
-                       △
-                       │ implements
-          ┌────────────┴────────────┐
-          │ BrowserNotification     │
-          │ Service                 │
-          └─────────────────────────┘
+  class EventTag {
+    +Long eventId
+    +Long tagId
+  }
+
+  class NotificationChannel {
+    <<interface>>
+    +supports(NotificationType) boolean
+    +send(Event) void
+  }
+
+  class BrowserNotificationService {
+    +supports(NotificationType) boolean
+    +send(Event) void
+  }
+
+  User "1" --> "*" Event : owns
+  User "1" --> "*" Category : owns
+  User "1" --> "*" Tag : owns
+  Category "0..1" <-- "*" Event : belongs to
+  Event "1" --> "*" EventTag : has
+  Tag "1" --> "*" EventTag : linked
+  Event ..> EventFilter : "queried via\n(startTime/endTime/page/size 为仓储方法参数)"
+  NotificationChannel <|.. BrowserNotificationService
 ```
 
-## 创建日程时序（含 JWT 认证）
+## 宠物域模型
 
-```
-Client      Filter     Controller   AppService   DomainService  Repository
-  │           │            │            │             │              │
-  │ POST /events           │            │             │              │
-  │ JWT Bearer│            │            │             │              │
-  │──────────>│            │            │             │              │
-  │           │ parse      │            │             │              │
-  │           │ userId=1   │            │             │              │
-  │           │───────────>│            │             │              │
-  │           │            │ toDomain() │             │              │
-  │           │            │ setUserId()│             │              │
-  │           │            │───────────>│             │              │
-  │           │            │            │ isValid()   │              │
-  │           │            │            │────────────>│              │
-  │           │            │            │ findByRange(userId)       │
-  │           │            │            │─────────────────────────>│
-  │           │            │            │ hasConflict()│            │
-  │           │            │            │────────────>│              │
-  │           │            │            │ save()       │              │
-  │           │            │            │─────────────────────────>│
-  │           │            │            │              │ batchInsert│
-  │           │            │ toResponse()│             │              │
-  │           │            │<───────────│             │              │
-  │<──────────│<───────────│            │             │              │
-```
+```mermaid
+classDiagram
+  class Pet {
+    +Long id
+    +Long userId
+    +PetSpecies species
+    +String name
+    +Integer experience
+    +Integer level
+    +Integer mood
+    +Integer hunger
+    +Integer coins
+    +Long currentAccessory
+    +LocalDateTime lastInteractedAt
+    +isValid() boolean
+    +applyInteraction(InteractionResult) void
+    +applyDecay(int, int) void
+  }
 
-## 查询日程时序（含标签批量加载）
+  class PetAccessory {
+    +Long id
+    +String name
+    +AccessoryType type
+    +Integer price
+    +Integer effectMood
+    +Integer effectHunger
+    +Integer effectExperience
+  }
 
-```
-Client      Filter     Controller   AppService       Repository     DB
-  │           │            │            │                 │           │
-  │ GET /events?keyword=&page=&size=    │                 │           │
-  │ JWT Bearer│            │            │                 │           │
-  │──────────>│            │            │                 │           │
-  │           │ userId=1   │            │                 │           │
-  │           │───────────>│            │                 │           │
-  │           │            │ findByRange(userId,keyword,page,size)   │
-  │           │            │───────────>│                 │           │
-  │           │            │            │ selectByRange    │           │
-  │           │            │            │────────────────>│           │
-  │           │            │            │ event rows       │           │
-  │           │            │            │<────────────────│           │
-  │           │            │            │ selectTagsByEventIds (JOIN) │
-  │           │            │            │────────────────>│           │
-  │           │            │            │ tag rows          │           │
-  │           │            │            │<────────────────│           │
-  │           │            │            │ 分组回填 tags     │           │
-  │           │ toResponseList()        │                 │           │
-  │           │<───────────│            │                 │           │
-  │<──────────│<───────────│            │                 │           │
-```
+  class PetInteraction {
+    +Long id
+    +Long petId
+    +InteractionType type
+    +Integer quantity
+    +Integer moodChange
+    +Integer hungerChange
+    +Integer experienceGain
+    +LocalDateTime createdAt
+  }
 
-## 提醒通知时序（幂等）
+  class PetReward {
+    +Long id
+    +Long petId
+    +RewardSource source
+    +String refId
+    +Integer coinChange
+    +Integer experienceGain
+    +Integer moodChange
+    +LocalDateTime createdAt
+  }
 
-```
-Scheduler     Repository     Channel    SseEmitter    Browser
-  │               │             │           │            │
-  │ findUpcoming()│             │           │            │
-  │──────────────>│             │           │            │
-  │  upcoming[]   │             │           │            │
-  │<──────────────│             │           │            │
-  │               │             │           │            │
-  │ for each event:            │           │            │
-  │  withinWindow(remindAt)?   │           │            │
-  │  alreadyReminded(last_reminded_at)? │  │            │
-  │  │                          │           │            │
-  │  ├─ dispatch(event) ──────>│           │            │
-  │  │                          │ sendToUser(userId)     │
-  │  │                          │──────────>│            │
-  │  │                          │           │ SSE event  │
-  │  │                          │           │───────────>│
-  │  │                          │           │            │ browser notify
-  │  markReminded(id, now)      │           │            │
-  ```
+  class RewardSource {
+    <<enumeration>>
+    TASK_COMPLETED
+    EVENT_COMPLETED
+    EVENT_CANCELLED
+    FOCUS_COMPLETED
+    DAILY_CHECKIN
+    HABIT_CHECKED
+  }
 
-
-## Pet 领域模型（v3.2 新增）
-
-```
-┌──────────────────────────────────────────────────┐
-│                     Pet                          │
-├──────────────────────────────────────────────────┤
-│ + id: Long                                       │
-│ + userId: Long (UNIQUE)                          │
-│ + species: PetSpecies (ORANGE_CAT / SHIBA_INU)   │
-│ + name: String                                   │
-│ + experience: Integer                            │
-│ + level: Integer (1-50)                          │
-│ + mood: Integer (0-100)                          │
-│ + hunger: Integer (0-100)                        │
-│ + coins: Integer                                 │
-│ + currentAccessory: Long                         │
-│ + lastInteractedAt: LocalDateTime                │
-│ + createdAt: LocalDateTime                       │
-│ + updatedAt: LocalDateTime                       │
-├──────────────────────────────────────────────────┤
-│ + isValid(): boolean                             │
-│ + applyInteraction(InteractionResult): void      │
-│ + applyDecay(moodDelta, hungerDelta): void       │
-└──────────────────────────────────────────────────┘
-               │ belongs to (user_id, 每用户一只)
-
-   说明：互动记录 `pet_interactions` 仅为持久化表，领域层不设实体——
-   互动效果由应用层计算为 `InteractionResult` 值对象后由 `Pet.applyInteraction()` 应用。
-
-   说明（v3.4 更新）：`PetInteraction` / `PetReward` 已升级为领域 POJO，
-   经 `PetInteractionRepository` / `PetRewardRepository` 端口持久化（应用层不再直连 Mapper）。
-   奖励发放 `PetDomainService.grant(pet, source)` 同样产出 `InteractionResult` 后复用 `applyInteraction()`。
-
-   说明（v3.5 更新）：购买数值同样由 `PetDomainService.purchase(pet, item, quantity)` 产出
-   `InteractionResult` 后复用 `applyInteraction()`（钳制唯一实现点）。
-   装备语义：ACCESSORY 购买 → `Pet.currentAccessory = itemId`（覆盖）；取下 →
-   `PetRepository.clearCurrentAccessory(petId)` 显式 SET NULL（updateById 默认跳过 null 字段）。
-
-┌──────────────────────────────────┐
-│          ShopItem                 │
-├──────────────────────────────────┤
-│ + id: Long                       │
-│ + name: String                   │
-│ + type: FOOD / ACCESSORY         │
-│ + price: Integer                 │
-│ + effectMood / effectHunger      │
-│ + effectExperience: Integer      │
-└──────────────────────────────────┘
-
-┌──────────────────────────────────┐
-│      RewardSource（枚举）         │
-├──────────────────────────────────┤
-│ TASK_COMPLETED    +10 币 +20 经验 │
-│ EVENT_COMPLETED   +20 币 +30 经验 │
-│ EVENT_CANCELLED   心情 -10        │
-│ FOCUS_COMPLETED   +5 币 +10 经验  │
-│ DAILY_CHECKIN     +15 币 +10 经验 │
-│ HABIT_CHECKED     +5 币 +10 经验  │
-└──────────────────────────────────┘
-               │ 1
-               ▼
-┌──────────────────────────────────┐
-│          PetReward                │
-├──────────────────────────────────┤
-│ + petId: Long (FK → pets)        │
-│ + source: RewardSource           │
-│ + refId: String (≤64)            │
-│ + coinChange / experienceGain    │
-│ + moodChange: Integer            │
-├──────────────────────────────────┤
-│ UNIQUE (pet_id, source, ref_id)  │ ← 幂等发放硬约束
-└──────────────────────────────────┘
+  Pet "1" --> "*" PetInteraction : records
+  Pet "1" --> "*" PetReward : grants
+  Pet "*" --> "0..1" PetAccessory : currentAccessory
+  PetReward --> RewardSource : uses
 ```
 
-## Task 领域模型（v3.3 新增）
+- `PetInteraction` 与 `PetReward` 均为真实领域实体，分别通过 `PetInteractionRepository` 与 `PetRewardRepository` 持久化；互动、购买与奖励发放统一经 `Pet.applyInteraction(InteractionResult)` 执行数值钳制。
 
-```
-┌──────────────────────────────────────────────────┐
-│                     Task                         │
-├──────────────────────────────────────────────────┤
-│ + id: Long                                       │
-│ + userId: Long                                   │
-│ + title: String                                  │
-│ + description: String                            │
-│ + status: TaskStatus (TODO/IN_PROGRESS/DONE)     │
-│ + priority: TaskPriority (LOW/MED/HIGH/URGENT)   │
-│ + sortOrder: Integer                             │
-│ + dueDate: LocalDate                             │
-│ + tagIds: List<Long>          ── 写路径          │
-│ + tags: List<Tag>             ── 读路径投影      │
-│ + createdAt: LocalDateTime                       │
-│ + updatedAt: LocalDateTime                       │
-├──────────────────────────────────────────────────┤
-│ + isValid(): boolean                             │
-│ + moveToStatus(status): void                     │
-└──────────────────────────────────────────────────┘
+## 任务域模型
 
-               │ belongs to (user_id)
-               │ N:M Tag — 关联表 task_tags（task_id + tag_id）
-               │   （写路径 tagIds，读路径投影 tags，与 Event 同模式）
+```mermaid
+classDiagram
+  class Task {
+    +Long id
+    +Long userId
+    +String title
+    +String description
+    +TaskStatus status
+    +TaskPriority priority
+    +Integer sortOrder
+    +LocalDate dueDate
+    +List~Long~ tagIds
+    +List~Tag~ tags
+    +isValid() boolean
+  }
+
+  class TaskStatus {
+    <<enumeration>>
+    TODO
+    IN_PROGRESS
+    DONE
+  }
+
+  class TaskPriority {
+    <<enumeration>>
+    LOW
+    MEDIUM
+    HIGH
+    URGENT
+  }
+
+  Task --> TaskStatus : state
+  Task --> TaskPriority : priority
 ```
+
+- `Task` 通过 `task_tags`（`task_id`, `tag_id`）与 `Tag` 建立多对多关联（写路径使用 `tagIds`，读路径投影 `tags`）。
+
+## 日程状态生命周期
+
+```mermaid
+stateDiagram-v2
+  [*] --> PLANNED : 创建日程
+  PLANNED --> COMPLETED : 标记完成 (触发 EVENT_COMPLETED 奖励)
+  PLANNED --> CANCELLED : 取消日程
+  COMPLETED --> PLANNED : 恢复计划
+  CANCELLED --> PLANNED : 恢复计划
+  CANCELLED --> COMPLETED : 改标完成 (previousStatus != COMPLETED 同触发奖励)
+  COMPLETED --> CANCELLED : 改标取消
+```
+
+- 任意从 `previousStatus != COMPLETED` 迁往 `COMPLETED` 的更新均尝试发放 `EVENT_COMPLETED`（受 `pet_rewards` 唯一键幂等约束）；删除未完成日程触发 `EVENT_CANCELLED` 负向心情反馈。
+
+## 宠物情绪生命周期
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle : 初始/恢复态
+  idle --> idle_variant : 空闲小动作或格内慢速完成
+  idle --> hungry : 饥饿值低于阈值
+  idle --> sleepy : 夜间回窝休息 (rest)
+  idle --> excited : 互动/喂食/奖励 (PetMenu/PetPage 3.0s, RoamingPet 4.0s/5.0s)
+  idle --> happy : 格内快速完成/换装成功
+  idle --> sad : 日程取消或状态低落
+  idle --> surprised : 点击突发事件
+  excited --> idle : 瞬态定时器到期回退
+  happy --> idle : 瞬态定时器到期回退
+  sad --> idle : 瞬态定时器到期回退
+  surprised --> idle : 瞬态定时器到期回退
+```
+
+- Web 端 `petStore` 落盘时仅保留稳定情绪（`idle` / `idle_variant` / `hungry` / `sleepy`），瞬态情绪（`happy` / `sad` / `excited` / `surprised`）写入 `localStorage` 前统一归一为 `idle`。

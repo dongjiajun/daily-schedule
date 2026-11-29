@@ -43,7 +43,7 @@
 - [ ] 6.2 更新 specs/CHANGELOG.md
 - [ ] 6.3 同步版本号: pom.xml + package.json + openapi.yaml
 - [ ] 6.4 重新生成后端接口 (mvn compile)
-- [ ] 6.5 重新生成前端 SDK (npm run generate:api)
+- [ ] 6.5 重新生成前端 SDK (pnpm --filter frontend run generate:api)
 
 ## 7. 前端 (frontend/src/)
 - [ ] 7.1 <!-- Zustand store / React Query hooks -->
@@ -52,21 +52,21 @@
 - [ ] 7.4 <!-- 样式与动画 -->
 - [ ] 7.5 编写/更新 vitest 单元测试（store 单测 + hooks 单测 + 组件渲染测试）
 - [ ] 7.6 编写/更新 Playwright E2E 测试（`e2e/*.spec.ts`，覆盖关键用户流程）
-- [ ] 7.7 运行 `npm run test:e2e` 确认 E2E 全部通过
+- [ ] 7.7 运行 `pnpm run test:e2e` 确认 E2E 全部通过
 
 ## 8. 文档同步
 <!-- 逐项评估：未触及的文档类别也必须写明"现有描述已核对仍准确"，不得仅以"无新增"标记 N/A -->
-- [ ] 8.1 `docs/frontend/component-catalog.md` — 涉及组件/目录（新增**或修改**）？→ 更新；未触及 → 核对结论
+- [ ] 8.1 `docs/frontend/component-catalog.md` + `docs/miniprogram/overview.md` — 涉及前端或小程序组件/目录（新增**或修改**）？→ 更新；未触及 → 核对结论
 - [ ] 8.2 `docs/database/schema.md` + `docs/uml/README.md` — 涉及表/字段/领域模型（新增**或修改**）？→ 更新；未触及 → 核对结论
 - [ ] 8.3 `docs/api/overview.md` — 涉及端点/契约（新增**或修改**）？→ 更新；未触及 → 核对结论
 - [ ] 8.4 `docs/architecture.md` + `AGENTS.md` — 涉及架构/模块/版本/测试规模？→ 更新；未触及 → 核对结论
-- [ ] 8.5 `README.md` — 涉及版本/功能清单？→ 更新；未触及 → 核对结论
+- [ ] 8.5 `README.md` + `docs/README.md` — 涉及版本/功能清单或增删 `docs/` 文档？→ 更新；未触及 → 核对结论
 - [ ] 8.6 运行 `node scripts/docs-check.mjs` — 文档一致性检查通过
 
 ## 9. 全量验证
 - [ ] 9.1 `cd backend && mvn test` — 后端单元测试全部通过
 - [ ] 9.2 `cd frontend && pnpm run verify` — 前端 lint + tsc + build + vitest 全部通过
-- [ ] 9.3 `cd frontend && npm run test:e2e` — Playwright E2E 全部通过
+- [ ] 9.3 `pnpm run test:e2e` — Playwright E2E 全部通过
 - [ ] 9.4 Smoke test — 启动前后端，浏览器手工验证 mock 无法覆盖的场景
   <!-- 删除下方示例行，逐项替换为本次变更实际影响的用户流程；
        无 UI 影响的变更（纯后端/纯文档）删除全部示例行后直接勾选 9.4 -->

@@ -74,7 +74,7 @@ artifacts:
 
       编排要点：
       - **1. 实施**：按文件/模块列出本次改动（含对应测试），粒度一次会话可完成，按依赖排序
-      - **2. 文档同步**：逐项评估每类文档（component-catalog / schema+uml / api overview / architecture+AGENTS.md / README）——涉则更新，未触及须写明"现有描述已核对仍准确"，不得仅以"无新增"标记 N/A；阶段末必须含 docs-check（+sync-version）验证条目；CI/工具链类变更同时包含 `pnpm run openspec:check`。文档同步保持在验证之前
+      - **2. 文档同步**：逐项评估每类文档（component-catalog + miniprogram/overview / schema+uml / api overview / architecture+AGENTS.md / README+docs/README）——涉则更新，未触及须写明"现有描述已核对仍准确"，不得仅以"无新增"标记 N/A；阶段末必须含 docs-check（+sync-version）验证条目；CI/工具链类变更同时包含 `pnpm run openspec:check`。文档同步保持在验证之前
       - **3. 全量验证**：按变更面取用（前端 `pnpm run verify` / 后端 `mvn test` / `openspec validate --specs --strict` / E2E 评估），不逐层铺开
       - 第 3 组后为 `## Workflow follow-up` 纯 bullet（`/opsx:verify`（代码变更必备）、`/opsx:archive`、归档后复跑门禁），不是 checkbox 任务，不参与 apply 进度统计
 

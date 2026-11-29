@@ -106,7 +106,7 @@ artifacts:
 
       编排要点：
       - **1. 实施**：按 design.md 的 Decision 顺序排列，分 DDD 层落地（数据库迁移 → 领域层 → 基础设施层 → 应用层 → API 层 → 契约同步 → 前端）；每层条目自带对应测试任务（领域层含单元测试），不把测试堆到最后组
-      - **2. 文档同步**：逐项评估每类文档（component-catalog / schema+uml / api overview / architecture+AGENTS.md / README）——涉则更新，未触及须写明"现有描述已核对仍准确"，不得仅以"无新增"标记 N/A；阶段末必须含 docs-check 验证条目
+      - **2. 文档同步**：逐项评估每类文档（component-catalog + miniprogram/overview / schema+uml / api overview / architecture+AGENTS.md / README+docs/README）——涉则更新，未触及须写明"现有描述已核对仍准确"，不得仅以"无新增"标记 N/A；阶段末必须含 docs-check 验证条目
       - **3. 全量验证**：集成/全量门禁（后端 `mvn test`、前端 `pnpm run verify`、E2E 评估、`pnpm run openspec:check`），不重复各层自有测试
 
       **归档前验证门禁**：真实代码变更（触碰 backend/、frontend/src/、apps/miniprogram/、packages/ 源码）须执行 `/opsx:verify` 且报告无 CRITICAL；纯工具链/文档/元数据变更在第 3 组（全量验证）注明等效依据（全量验证组套件 + validate --archived 全绿）。
@@ -132,17 +132,17 @@ artifacts:
 
       ## 2. 文档同步
       <!-- 逐项评估：未触及的文档类别也必须写明"现有描述已核对仍准确"，不得仅以"无新增"标记 N/A -->
-      - [ ] 2.1 `docs/frontend/component-catalog.md` — 涉及组件/目录（新增**或修改**）？→ 更新；未触及 → 核对结论
+      - [ ] 2.1 `docs/frontend/component-catalog.md` + `docs/miniprogram/overview.md` — 涉及前端或小程序组件/目录（新增**或修改**）？→ 更新；未触及 → 核对结论
       - [ ] 2.2 `docs/database/schema.md` + `docs/uml/README.md` — 涉及表/字段/领域模型（新增**或修改**）？→ 更新；未触及 → 核对结论
       - [ ] 2.3 `docs/api/overview.md` — 涉及端点/契约（新增**或修改**）？→ 更新；未触及 → 核对结论
       - [ ] 2.4 `docs/architecture.md` + `AGENTS.md` — 涉及架构/模块/版本/测试规模？→ 更新；未触及 → 核对结论
-      - [ ] 2.5 `README.md` — 涉及版本/功能清单？→ 更新；未触及 → 核对结论
+      - [ ] 2.5 `README.md` + `docs/README.md` — 涉及版本/功能清单或增删 `docs/` 文档？→ 更新；未触及 → 核对结论
       - [ ] 2.6 运行 `node scripts/docs-check.mjs` — 文档一致性检查通过
 
       ## 3. 全量验证
       - [ ] 3.1 `cd backend && mvn test` — 后端单元测试全部通过
       - [ ] 3.2 `cd frontend && pnpm run verify` — 前端 lint + tsc + build + vitest 全部通过
-      - [ ] 3.3 `cd frontend && npm run test:e2e` — 涉及 Web 用户流程时执行；无 UI 变更写明跳过结论
+      - [ ] 3.3 `pnpm run test:e2e` — 涉及 Web 用户流程时执行；无 UI 变更写明跳过结论
       - [ ] 3.4 Smoke test — 启动前后端，浏览器手工验证 mock 无法覆盖的场景；无 UI 影响删除示例行后勾选
         - [ ] 登录 → 创建日程 → 日历视图显示
         - [ ] 切换日/周/月视图 → 日程正确显示

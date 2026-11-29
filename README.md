@@ -85,7 +85,7 @@ cd apps/miniprogram
 pnpm run build        # 构建 → dist/
 ```
 
-用微信开发者工具「导入项目」选择 `apps/miniprogram/` 目录（appid 使用测试号，`miniprogramRoot` 已配置指向 `dist/`）。开发监听构建用 `pnpm run dev`。
+用微信开发者工具「导入项目」选择 `apps/miniprogram/` 目录（`project.config.json` 已配 appid，`miniprogramRoot` 已配置指向 `dist/`；本地调试可按需改用测试号）。开发监听构建用 `pnpm run dev`。
 
 登录后可在 TabBar「日历」查看当月日程（月视图只读：切月/选中日期事件列表；无新建/编辑），在 TabBar「任务」管理任务（三组分组：待办/进行中/已完成；状态移动/新建/删除），在 TabBar「宠物」陪宠物互动（创建宠物/喂食玩耍/状态展示/游走动效）。
 
@@ -93,7 +93,7 @@ pnpm run build        # 构建 → dist/
 
 ```powershell
 $env:WECHAT_APP_ID="<你的 appid>"; $env:WECHAT_APP_SECRET="<你的 secret>"
-cd backend; mvn spring-boot:run -Dspring-boot.run.profiles=dev
+cd backend; mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
 开发者工具中勾选「不校验合法域名」（骨架阶段 API 指向 localhost:8080；真机发布需配置合法域名）。
@@ -126,18 +126,20 @@ cd frontend; pnpm run verify   # lint + TypeScript 检查 + 构建 + 测试
 cd backend; mvn test            # 编译 + 单元测试（H2 内存库）
 ```
 
-CI 五道阻断门禁：openspec-validation（OpenSpec 一致性：validate --all --strict + doctor + 主 spec 无 delta 头 + CLI 版本=AGENTS.md 声明 + 归档完整性 validate --archived + test-plan 内容门禁 + AGENTS.md 序列一致性守卫 + 需求正文 ≤500 字符 strict 规则）→ version-check（版本 + 文档一致性）→ 后端 `mvn test` → 前端 `pnpm run lint` + `pnpm run ui:check` + `pnpm run test` + `pnpm run build`（含 SDK freshness check）→ 小程序 `pnpm --filter @daily-schedule/miniprogram run verify`；E2E（continue-on-error 软性，不阻断）
+CI 五道并行阻断门禁：`openspec-validation`（十项 OpenSpec 守卫）| `version-check`（版本 + `docs:check`）| `backend`（`mvn test`）| `frontend`（`lint` + `ui:check` + `test` + `build` + SDK freshness）| `miniprogram`（`shared` 构建 + `verify`）；另有非阻断 `e2e`（`continue-on-error: true`）。详情见 [docs/architecture.md](docs/architecture.md) 与 [openspec/specs/openspec-conventions/spec.md](openspec/specs/openspec-conventions/spec.md)。
 
 ## 文档
 
 | 文档 | 内容 |
 |------|------|
 | [AGENTS.md](AGENTS.md) | AI 助手指南（项目约定、开发流程） |
+| [docs/README.md](docs/README.md) | 文档中心总索引 |
 | [docs/architecture.md](docs/architecture.md) | 系统架构 |
 | [docs/api/overview.md](docs/api/overview.md) | API 设计概览 |
 | [docs/database/schema.md](docs/database/schema.md) | 数据库表结构 |
-| [docs/frontend/component-catalog.md](docs/frontend/component-catalog.md) | 前端组件清单 |
-| [docs/uml/README.md](docs/uml/README.md) | UML 图 |
+| [docs/uml/README.md](docs/uml/README.md) | 领域模型与状态机 |
+| [docs/frontend/component-catalog.md](docs/frontend/component-catalog.md) | Web 前端组件清单 |
+| [docs/miniprogram/overview.md](docs/miniprogram/overview.md) | 微信小程序技术概览 |
 | [docs/planning/execution-plan.md](docs/planning/execution-plan.md) | 宏观执行计划（Phase 进度、产品愿景） |
 | [specs/openapi.yaml](specs/openapi.yaml) | API 契约（**唯一真相源**） |
 | [specs/CHANGELOG.md](specs/CHANGELOG.md) | API 变更日志 |
