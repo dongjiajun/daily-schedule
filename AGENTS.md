@@ -68,4 +68,10 @@
 
 ## 当前版本：v3.5.1（2026-08-17）
 
-测试基线：后端 45 类 354 用例（`<!-- DOCS-CHECK: backend-test-classes=45 -->`）+ 前端 59 文件 325 用例（`<!-- DOCS-CHECK: frontend-test-files=59 -->`）+ Playwright E2E 16 文件 76 用例（`<!-- DOCS-CHECK: e2e-files=16 -->`）+ 小程序 8 文件 86 用例（`<!-- DOCS-CHECK: miniprogram-test-files=8 -->`）+ 共享包 8 文件 117 用例（`<!-- DOCS-CHECK: shared-test-files=8 -->`）。
+测试基线：后端 47 类 361 用例（`<!-- DOCS-CHECK: backend-test-classes=47 -->`）+ 前端 59 文件 325 用例（`<!-- DOCS-CHECK: frontend-test-files=59 -->`）+ Playwright E2E 16 文件 76 用例（`<!-- DOCS-CHECK: e2e-files=16 -->`）+ 小程序 8 文件 86 用例（`<!-- DOCS-CHECK: miniprogram-test-files=8 -->`）+ 共享包 8 文件 117 用例（`<!-- DOCS-CHECK: shared-test-files=8 -->`）。
+
+<!-- BEGIN engineering-guardrails -->
+- Architecture & consistency index: [engineering-index.md](docs/ai-context/engineering-index.md)
+- Run guardrails: `pnpm run guardrails:check` (Node/Monorepo) & `cd backend; mvn -s D:\self_maven_conf\settings.xml "-Dmaven.compiler.source=21" "-Dmaven.compiler.target=21" -q -B test` (Java ArchUnit/Repo); Self-test: `pnpm run guardrails:self-test`
+- Boundaries: never disable checks, leak secrets, or widen CI permissions.
+<!-- END engineering-guardrails -->

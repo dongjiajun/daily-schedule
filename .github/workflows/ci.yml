@@ -31,6 +31,12 @@ jobs:
       - name: Check docs consistency
         run: node scripts/docs-check.mjs
 
+      # [engineering-guardrails]
+      - name: Run engineering guardrails
+        run: |
+          node scripts/guardrails/check-runner.mjs --self-test
+          node scripts/guardrails/check-runner.mjs
+
   openspec-validation:
     name: OpenSpec Validation
     runs-on: ubuntu-latest

@@ -26,6 +26,7 @@
 - [项目首页 README](../README.md) — 本地启动、环境前提、快速开始
 - [AI 协作约定 AGENTS.md](../AGENTS.md) — OpenSpec 工作流、编排纪律与硬约束
 - [OpenAPI 契约](../specs/openapi.yaml) & [契约变更日志](../specs/CHANGELOG.md) — 接口定义唯一真相源
+- [受检工程索引与标杆链路 engineering-index.md](ai-context/engineering-index.md) — 机器校验的架构索引、Golden Path 与跨端护栏入口 <!-- [engineering-guardrails] -->
 
 ## 维护与校验规范
 

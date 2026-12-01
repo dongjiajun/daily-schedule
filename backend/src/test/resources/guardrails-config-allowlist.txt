@@ -1,0 +1,3 @@
+# [engineering-guardrails] Allowlisted template/local datasource password keys (no secret values stored)
+backend/src/main/resources/application-dev.example.yml|spring.datasource.password
+backend/src/main/resources/application-dev.yml|spring.datasource.password

@@ -134,10 +134,10 @@ flowchart LR
 
 ## 测试基线、CI 与容器化
 
-- **后端**：45 个测试类，354 条用例，H2 内存库（MySQL 兼容模式）（<!-- DOCS-CHECK: backend-test-classes=45 -->）
+- **后端**：47 个测试类，361 条用例，H2 内存库（MySQL 兼容模式，含 ArchUnit 与 Repo 护栏）（<!-- DOCS-CHECK: backend-test-classes=47 -->）
 - **Web 前端**：59 个测试文件，325 条用例，Vitest + jsdom（<!-- DOCS-CHECK: frontend-test-files=59 -->）
 - **Playwright E2E**：16 个 spec 文件，76 条用例（71 条功能用例 + 5 条 `@visual` 截图基线，视觉快照本地执行）（<!-- DOCS-CHECK: e2e-files=16 -->）
 - **微信小程序**：8 个测试文件，86 条用例，Vitest 纯逻辑（<!-- DOCS-CHECK: miniprogram-test-files=8 -->）
 - **共享包（`@daily-schedule/shared`）**：8 个测试文件，117 条用例，Vitest（<!-- DOCS-CHECK: shared-test-files=8 -->）
-- **GitHub Actions CI**：5 个并行阻断任务（`version-check`、`openspec-validation`、`backend`、`frontend`、`miniprogram`）+ 1 个非阻断 `e2e` 任务（`needs: [backend, frontend]`，`continue-on-error: true`）。OpenSpec 10 项守卫与指令分层规则见 [openspec-conventions](../openspec/specs/openspec-conventions/spec.md)。
+- **GitHub Actions CI**：5 个并行阻断任务（`version-check` 含版本/文档/工程护栏、`openspec-validation`、`backend`、`frontend`、`miniprogram`）+ 1 个非阻断 `e2e` 任务（`needs: [backend, frontend]`，`continue-on-error: true`）。OpenSpec 10 项守卫与指令分层规则见 [openspec-conventions](../openspec/specs/openspec-conventions/spec.md)。
 - **容器化部署**：`docker compose up -d` 启动 MySQL 8.0 + 后端（`8080`）+ 前端（`5173`）。

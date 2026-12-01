@@ -15,7 +15,9 @@
     "verify:miniprogram": "turbo run verify --filter=@daily-schedule/miniprogram --output-logs=errors-only",
     "docs:check": "node scripts/docs-check.mjs",
     "ui:check": "node scripts/ui-check.mjs",
-    "openspec:check": "node scripts/openspec-check.mjs"
+    "openspec:check": "node scripts/openspec-check.mjs",
+    "guardrails:check": "node scripts/guardrails/check-runner.mjs",
+    "guardrails:self-test": "node scripts/guardrails/check-runner.mjs --self-test"
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.15.0",

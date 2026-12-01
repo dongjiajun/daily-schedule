@@ -1,0 +1,1 @@
+env-missing-example|frontend/src/main.tsx|env-missing:VITE_USE_MODULE_CALENDAR
