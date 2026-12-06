@@ -77,6 +77,6 @@
 
 ## Workflow follow-up
 <!-- 纯 bullet，不是 checkbox 任务：不参与 apply 进度统计，归档前按序执行并留痕 -->
-- `/opsx:verify` — 代码变更必备（真实代码变更须报告无 CRITICAL；纯工具链/文档变更按第 9 组等效依据说明）
-- `/opsx:archive` — 归档（确认 delta specs 已同步、无残留 🔴）
+- `/openspec-verify-change` — 代码变更必备（真实代码变更须报告无 CRITICAL；纯工具链/文档变更按第 9 组等效依据说明）
+- `/openspec-archive-change` — 归档（确认 delta specs 已同步、无残留 🔴）
 - 归档后复跑门禁：`pnpm run openspec:check` + `openspec validate --archived`

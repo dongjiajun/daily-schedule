@@ -23,9 +23,36 @@ operations:
   apply:
     guidance:
       - "按 tasks.md 顺序逐项实现并勾选；遇阻塞或需澄清时暂停，不得跳过未完成项"
-      - "代码实现遵循 AGENTS.md 技术约定；代码变更在归档前必须运行 /opsx:verify 且报告无 CRITICAL"
+      - "代码实现遵循 AGENTS.md 技术约定；代码变更在归档前必须运行 /openspec-verify-change 且报告无 CRITICAL"
   archive:
     guidance:
-      - "归档前确认 tasks 全部勾选；custom 变更 test-plan 无残留 🔴；代码变更需 /opsx:verify 无 CRITICAL，纯工具链/文档变更可用全量验证组套件 + openspec validate --archived 等效并留痕"
-      - "多人/PR 流：变更 artifacts 随代码同 PR 提交，PR 合并后在 main 执行 /opsx:archive；单人 main 流可同提交归档"
-      - "归档后复跑 pnpm run openspec:check、openspec validate --archived 与 node scripts/docs-check.mjs，并在归档条目记录结论"
+      - "归档前确认 tasks 全部勾选；custom 变更 test-plan 无残留 🔴；代码变更需 /openspec-verify-change 无 CRITICAL，纯工具链/文档变更可用全量验证组套件 + openspec validate --archived 等效并留痕"
+      - "多人/PR 流：变更 artifacts 随代码同 PR 提交，PR 合并后在 main 执行 /openspec-archive-change；单人 main 流先提交功能变更，再用独立 commit（chore(openspec): archive <name>）归档"
+      - "归档后复跑 pnpm run openspec:check、pnpm exec openspec validate --archived --no-interactive 与 pnpm run docs:check，并在归档条目记录结论"
+
+# OpenSpec 2.3+ Lifecycle Actions：归档前后自动门禁核验
+lifecycle:
+  actions:
+    verify-before-archive:
+      title: "归档前验证门禁检查"
+      description: "确认任务勾选、test-plan 无红灯及代码/工具链等效验证均已满足"
+      instructions: |
+        归档前逐项确认：
+        1. `tasks.md` 全部 checkbox 已勾选，若含 `test-plan.md` 则无残留 `🔴`。
+        2. 若触碰 `backend/`、`frontend/src/`、`apps/miniprogram/` 或 `packages/` 源码，须已执行 `/openspec-verify-change` 且报告 0 CRITICAL；若为纯工具链/文档/元数据变更，确认 `tasks.md` 全量验证组已记录等效验证依据（`pnpm run openspec:check` + `pnpm run docs:check` + 相关测试）。
+    post-archive-gates:
+      title: "归档后门禁复跑"
+      description: "归档完成并同步主 spec 后复跑全部一致性门禁"
+      instructions: |
+        归档完成后立即复跑以下门禁并确认全部退出码为 0，随后以独立 commit（`chore(openspec): archive <name>`）提交归档：
+        - `pnpm run openspec:check`
+        - `pnpm exec openspec validate --archived --no-interactive`
+        - `pnpm run docs:check`
+        - 若触及文档索引、环境变量或契约，一并复跑 `pnpm run guardrails:check`
+  triggers:
+    - on: change.archive.before
+      action: verify-before-archive
+      mode: auto
+    - on: change.archive.completed
+      action: post-archive-gates
+      mode: auto

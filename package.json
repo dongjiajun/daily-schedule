@@ -20,7 +20,7 @@
     "guardrails:self-test": "node scripts/guardrails/check-runner.mjs --self-test"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "1.15.0",
+    "@fission-ai/openspec": "^2.3.0",
     "@playwright/test": "^1.62.0",
     "turbo": "^2.6.3"
   }

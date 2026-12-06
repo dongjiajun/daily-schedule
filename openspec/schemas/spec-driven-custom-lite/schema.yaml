@@ -48,7 +48,7 @@ artifacts:
       - **REMOVED Requirements**: 废弃 — 必须含 **Reason** + **Migration**
       - **RENAMED Requirements**: 仅改名 — 用 FROM:/TO: 格式
 
-      Purpose（官方 1.15.0 规范）：
+      Purpose 规范：
       - **新能力**：delta 必须以 `## Purpose` 段开头，1-2 句描述用途，内容 ≥50 字符（`openspec validate --strict` 对过短报 WARNING）；归档/同步时由此种子新主 spec 的 Purpose
       - **已存在能力**：delta 不得携带 `## Purpose` 段（主 spec 已有，delta 的会被忽略）；修改已有 Purpose 直接编辑 openspec/specs/<cap>/spec.md
       - REMOVED 删掉某能力最后一个 requirement 时，归档需在 .openspec.yaml 声明 `retire_capabilities: true`（否则归档中止）
@@ -76,9 +76,9 @@ artifacts:
       - **1. 实施**：按文件/模块列出本次改动（含对应测试），粒度一次会话可完成，按依赖排序
       - **2. 文档同步**：逐项评估每类文档（component-catalog + miniprogram/overview / schema+uml / api overview / architecture+AGENTS.md / README+docs/README）——涉则更新，未触及须写明"现有描述已核对仍准确"，不得仅以"无新增"标记 N/A；阶段末必须含 docs-check（+sync-version）验证条目；CI/工具链类变更同时包含 `pnpm run openspec:check`。文档同步保持在验证之前
       - **3. 全量验证**：按变更面取用（前端 `pnpm run verify` / 后端 `mvn test` / `openspec validate --specs --strict` / E2E 评估），不逐层铺开
-      - 第 3 组后为 `## Workflow follow-up` 纯 bullet（`/opsx:verify`（代码变更必备）、`/opsx:archive`、归档后复跑门禁），不是 checkbox 任务，不参与 apply 进度统计
+      - 第 3 组后为 `## Workflow follow-up` 纯 bullet（`/openspec-verify-change`（代码变更必备）、`/openspec-archive-change`、归档后复跑门禁），不是 checkbox 任务，不参与 apply 进度统计
 
-      **归档前验证门禁**：真实代码变更（触碰 backend/、frontend/src/、apps/miniprogram/、packages/ 源码）须执行 `/opsx:verify`（见 Workflow follow-up）且报告无 CRITICAL；纯工具链/文档/元数据变更在 3. 全量验证组注明等效依据（全量验证组套件 + validate --archived 全绿）。
+      **归档前验证门禁**：真实代码变更（触碰 backend/、frontend/src/、apps/miniprogram/、packages/ 源码）须执行 `/openspec-verify-change`（见 Workflow follow-up）且报告无 CRITICAL；纯工具链/文档/元数据变更在 3. 全量验证组注明等效依据（全量验证组套件 + validate --archived 全绿）。
 
       格式：每个任务 `- [ ] X.Y 描述`；分组在 `## N. 分组名` 下。
     requires:

@@ -48,7 +48,7 @@ artifacts:
       - **REMOVED Requirements**: 废弃 — 必须含 **Reason** + **Migration**
       - **RENAMED Requirements**: 仅改名 — 用 FROM:/TO: 格式
 
-      Purpose（官方 1.15.0 规范）：
+      Purpose 规范：
       - **新能力**：delta 必须以 `## Purpose` 段开头，1-2 句描述用途，内容 ≥50 字符（`openspec validate --strict` 对过短报 WARNING）；归档/同步时由此种子新主 spec 的 Purpose
       - **已存在能力**：delta 不得携带 `## Purpose` 段（主 spec 已有，delta 的会被忽略）；修改已有 Purpose 直接编辑 openspec/specs/<cap>/spec.md
       - REMOVED 删掉某能力最后一个 requirement 时，归档需在 .openspec.yaml 声明 `retire_capabilities: true`（否则归档中止）
@@ -135,7 +135,7 @@ artifacts:
       - 前端任务包含 SDK 重新生成、组件开发、状态管理、样式，以及 vitest 单元测试（store/hooks/组件）和 Playwright E2E 测试（`e2e/*.spec.ts`）
       - 涉及 Canvas/WASM/Web API 等 mock 无法覆盖的技术时，必须在全量验证中加 smoke test（浏览器手工验证）
 
-      **归档前验证门禁**：真实代码变更（触碰 backend/、frontend/src/、apps/miniprogram/、packages/ 源码）须执行 `/opsx:verify` 且报告无 CRITICAL；纯工具链/文档/元数据变更在第 9 组（全量验证）注明等效依据（全量验证组套件 + validate --archived 全绿）。
+      **归档前验证门禁**：真实代码变更（触碰 backend/、frontend/src/、apps/miniprogram/、packages/ 源码）须执行 `/openspec-verify-change` 且报告无 CRITICAL；纯工具链/文档/元数据变更在第 9 组（全量验证）注明等效依据（全量验证组套件 + validate --archived 全绿）。
 
       格式：
       - 每个任务: `- [ ] X.Y 任务描述`
@@ -209,8 +209,8 @@ artifacts:
 
       ## Workflow follow-up
       <!-- 纯 bullet，不是 checkbox 任务：不参与 apply 进度统计，归档前按序执行并留痕 -->
-      - `/opsx:verify` — 代码变更必备（真实代码变更须报告无 CRITICAL；纯工具链/文档变更按第 9 组等效依据说明）
-      - `/opsx:archive` — 归档（确认 delta specs 已同步、无残留 🔴）
+      - `/openspec-verify-change` — 代码变更必备（真实代码变更须报告无 CRITICAL；纯工具链/文档变更按第 9 组等效依据说明）
+      - `/openspec-archive-change` — 归档（确认 delta specs 已同步、无残留 🔴）
       - 归档后复跑门禁：`pnpm run openspec:check` + `openspec validate --archived`
       ```
     requires:

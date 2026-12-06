@@ -7,11 +7,11 @@
  *   1. validateAll      — openspec validate --all --strict --no-interactive（主 specs + 活动变更）
  *   2. doctor           — openspec doctor（OpenSpec 根与引用关系健康）
  *   3. guardDelta       — 主 spec 不得含 delta 标记行（openspec/specs/ 下所有 spec.md）
- *   4. checkVersion     — 版本单源：安装版本 = 根 package.json 锁定版本 = AGENTS.md 声明
+ *   4. checkVersion     — 版本守卫：实际安装版本满足根 package.json 声明的 semver 范围
  *   5. validateArchived — openspec validate --archived --no-interactive（归档变更 tasks 完整性）
  *   6. checkTestPlan    — test-plan 内容门禁（活动变更场景↔test-plan 行映射一致；归档含 test-plan.md 时无残留 🔴）
  *   7. checkDocSequence — AGENTS.md 工件序列声明 ↔ schema.yaml artifacts 链（指令层收敛守卫）
- *   8. checkMechanismLayer — 机制层完整性（.agents/skills generatedBy = 锁定版本；项目内 update --dry-run 无待变更；.dsh 不被跟踪）
+ *   8. checkMechanismLayer — 机制层完整性（.agents/skills 含 openspec 路由与 openspec-* 技能；项目内 update --dry-run 无待变更；.dsh 不被跟踪）
  *   9. checkSchemaTemplates — 模板单源同步（node scripts/sync-schema-templates.mjs --check；custom 为源）
  *   10. checkInstructionBudget — 指令配置预算（context ≤20 行/≤1200 字符；rules ≤8；operations guidance 非空）
  *
@@ -164,48 +164,74 @@ function guardDelta() {
 
 // ── 4. CLI 版本守卫 ──────────────────────────────────────────────────────
 
-/** 从文本提取 "OpenSpec CLI <version>" 声明（纯函数，供 --self-test 验证解析器） */
-function parseDeclaredVersion(text) {
-  const m = text.match(/OpenSpec CLI\s+v?(\d+\.\d+\.\d+)/)
-  return m ? m[1] : null
-}
-
-/** 从根 package.json 文本提取锁定的 @fission-ai/openspec 版本（纯函数，供 --self-test） */
-function parsePinnedVersion(text) {
+/** 从根 package.json 文本提取声明的 @fission-ai/openspec 版本范围（纯函数，供 --self-test） */
+function parseDeclaredRange(text) {
   try {
     const pkg = JSON.parse(text)
     const v = pkg.devDependencies?.['@fission-ai/openspec']
-    return typeof v === 'string' ? v : null
+    return typeof v === 'string' && v.trim() ? v.trim() : null
   } catch {
     return null
   }
 }
 
+/** 解析 X.Y.Z 版本号（纯函数） */
+function parseSemver(ver) {
+  if (typeof ver !== 'string') return null
+  const m = ver.trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/)
+  if (!m) return null
+  return [Number(m[1]), Number(m[2]), Number(m[3])]
+}
+
+/** 比较两个 [major, minor, patch] 元组 */
+function compareSemver(a, b) {
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i]
+  }
+  return 0
+}
+
+/** 零依赖 semver 范围校验：支持精确 X.Y.Z、^X.Y.Z（含 0.x 语义）、~X.Y.Z（纯函数，供 --self-test） */
+function satisfiesRange(version, range) {
+  const actual = parseSemver(version)
+  if (!actual || typeof range !== 'string') return false
+  const r = range.trim()
+  if (r.startsWith('^')) {
+    const base = parseSemver(r.slice(1))
+    if (!base || compareSemver(actual, base) < 0) return false
+    if (base[0] > 0) return actual[0] === base[0]
+    if (base[1] > 0) return actual[0] === 0 && actual[1] === base[1]
+    return actual[0] === 0 && actual[1] === 0 && actual[2] === base[2]
+  }
+  if (r.startsWith('~')) {
+    const base = parseSemver(r.slice(1))
+    if (!base || compareSemver(actual, base) < 0) return false
+    return actual[0] === base[0] && actual[1] === base[1]
+  }
+  const exact = parseSemver(r)
+  return exact !== null && compareSemver(actual, exact) === 0
+}
+
 function checkCliVersion() {
-  if (cliMissing) return
+  if (cliMissing) return null
   const out = runOpenSpec(['--version'], 'openspec --version')
-  if (out === null) return
+  if (out === null) return null
   const installed = out.trim()
-  const pinned = exists('package.json') ? parsePinnedVersion(read('package.json')) : null
-  const declared = parseDeclaredVersion(exists('AGENTS.md') ? read('AGENTS.md') : '')
-  if (!pinned) {
+  const declaredRange = exists('package.json') ? parseDeclaredRange(read('package.json')) : null
+  if (!declaredRange) {
     FAILURES.push(
-      '[VERSION] 根 package.json 未锁定 devDependencies["@fission-ai/openspec"] — 请执行 pnpm add -D -w @fission-ai/openspec@<version> --save-exact'
+      '[VERSION] 根 package.json 未声明 devDependencies["@fission-ai/openspec"] — 请添加版本范围（如 "^2.3.0"）并运行 pnpm install'
     )
-    return
+    return installed
   }
-  if (!declared) {
-    FAILURES.push('[VERSION] AGENTS.md 未声明 "OpenSpec CLI <version>" — 请补声明（须等于根 package.json 锁定版本）')
-    return
-  }
-  const drift = []
-  if (installed !== pinned) drift.push(`实际安装 ${installed} ≠ package.json 锁定 ${pinned}（请 pnpm install）`)
-  if (declared !== pinned) drift.push(`AGENTS.md 声明 ${declared} ≠ package.json 锁定 ${pinned}（请同步声明）`)
-  if (drift.length) {
-    FAILURES.push(`[VERSION] OpenSpec CLI 版本不一致：${drift.join('；')} — 升级 SOP：改根 package.json 版本 + pnpm install + 同步 AGENTS.md 声明`)
+  if (!satisfiesRange(installed, declaredRange)) {
+    FAILURES.push(
+      `[VERSION] 实际安装的 OpenSpec CLI (${installed}) 不满足根 package.json 声明范围 "${declaredRange}" — 请运行 pnpm install 或 pnpm up @fission-ai/openspec`
+    )
   } else {
-    console.log(`✓ CLI 版本守卫（安装=${installed} = package.json=${pinned} = AGENTS.md=${declared}）`)
+    console.log(`✓ CLI 版本守卫（安装=${installed}，满足 package.json=${declaredRange}）`)
   }
+  return installed
 }
 
 // ── 5. validate --archived ──────────────────────────────────────────────
@@ -324,7 +350,7 @@ function checkTestPlan() {
 
 /** 从 AGENTS.md 文本提取 Artifact 序列声明（纯函数，供 --self-test） */
 function parseDocSequence(text) {
-  const m = text.match(/\/opsx:new <name>\s*→\s*(.+?)\s*→\s*\/opsx:apply/)
+  const m = text.match(/\/openspec-new-change <name>\s*→\s*(.+?)\s*→\s*\/openspec-apply-change/)
   if (!m) return null
   return m[1].split('→').map((s) => s.trim()).filter(Boolean)
 }
@@ -344,7 +370,7 @@ function checkDocSequence() {
   const declared = parseDocSequence(read('AGENTS.md'))
   const schemaChain = parseSchemaArtifacts(read('openspec/schemas/spec-driven-custom/schema.yaml'))
   if (!declared) {
-    FAILURES.push('[SEQUENCE] AGENTS.md 未找到 Artifact 序列声明（/opsx:new <name> → … → /opsx:apply）— 请补声明或修正格式')
+    FAILURES.push('[SEQUENCE] AGENTS.md 未找到 Artifact 序列声明（/openspec-new-change <name> → … → /openspec-apply-change）— 请补声明或修正格式')
     return
   }
   const decl = declared.join(' → ')
@@ -374,9 +400,8 @@ function repoMechanismChanges(changes) {
   )
 }
 
-function checkMechanismLayer() {
+function checkMechanismLayer(installedVersion) {
   if (cliMissing) return
-  const pinned = exists('package.json') ? parsePinnedVersion(read('package.json')) : null
   const skillsRoot = '.agents/skills'
   const markerRel = `${skillsRoot}/.openspec-target`
 
@@ -389,18 +414,17 @@ function checkMechanismLayer() {
     FAILURES.push(`[MECHANISM] .agents/skills/.openspec-target = "${marker}"（应为 agents）`)
   }
 
-  const skillFiles = walk(skillsRoot, (f) => f.endsWith('/SKILL.md') && f.includes('/openspec-'))
+  const skillFiles = walk(skillsRoot, (f) => /\/openspec(?:-[^/]+)?\/SKILL\.md$/.test(f))
   if (skillFiles.length === 0) {
-    FAILURES.push('[MECHANISM] .agents/skills 下未找到 openspec-* 技能 — 机制层未生成')
+    FAILURES.push('[MECHANISM] .agents/skills 下未找到 openspec / openspec-* 技能 — 机制层未生成')
+  }
+  if (!exists(`${skillsRoot}/openspec/SKILL.md`)) {
+    FAILURES.push('[MECHANISM] 缺少 .agents/skills/openspec/SKILL.md 路由技能 — 请运行 pnpm exec openspec update 并提交')
   }
   for (const file of skillFiles) {
     const generatedBy = parseGeneratedBy(read(file))
-    if (!pinned) {
-      FAILURES.push('[MECHANISM] 无法从 package.json 读取锁定版本，无法校验 generatedBy')
-      break
-    }
-    if (generatedBy !== pinned) {
-      FAILURES.push(`[MECHANISM] ${file} 的 generatedBy=${generatedBy ?? '缺失'} ≠ 仓库锁定 ${pinned} — 请运行 pnpm exec openspec update 并提交`)
+    if (generatedBy !== null && installedVersion && generatedBy !== installedVersion) {
+      FAILURES.push(`[MECHANISM] ${file} 的 generatedBy=${generatedBy} ≠ 当前 CLI ${installedVersion} — 请运行 pnpm exec openspec update 并提交`)
     }
   }
 
@@ -439,7 +463,7 @@ function checkMechanismLayer() {
     WARNINGS.push('[MECHANISM] 无法执行 git ls-files，跳过 .dsh 跟踪检查')
   }
 
-  console.log(`✓ 机制层完整性守卫（${skillFiles.length} 个 openspec-* skills，generatedBy=${pinned}）`)
+  console.log(`✓ 机制层完整性守卫（${skillFiles.length} 个 openspec skills，CLI=${installedVersion ?? 'unknown'}，项目内零漂移）`)
 }
 
 // ── 9. 模板单源同步守卫 ──────────────────────────────────────────────────
@@ -561,24 +585,30 @@ function selfTest() {
     if (guardLine(line)) issues.push(`守卫误报: "${line}"`)
   }
 
-  // 版本解析器：正/负例
-  if (parsePinnedVersion('{"devDependencies":{"@fission-ai/openspec":"1.15.0"}}') !== '1.15.0') {
-    issues.push('parsePinnedVersion 未提取 package.json 锁定版本')
+  // 版本解析与 semver 范围校验：正/负例
+  if (parseDeclaredRange('{"devDependencies":{"@fission-ai/openspec":"^2.3.0"}}') !== '^2.3.0') {
+    issues.push('parseDeclaredRange 未提取 package.json 声明范围')
   }
-  if (parsePinnedVersion('{"dependencies":{}}') !== null) {
-    issues.push('parsePinnedVersion 对无锁定依赖文本误报')
+  if (parseDeclaredRange('{"dependencies":{}}') !== null) {
+    issues.push('parseDeclaredRange 对无依赖声明文本误报')
   }
-  if (parsePinnedVersion('not-json') !== null) {
-    issues.push('parsePinnedVersion 对非法 JSON 误报')
+  if (parseDeclaredRange('not-json') !== null) {
+    issues.push('parseDeclaredRange 对非法 JSON 误报')
   }
-  if (parseDeclaredVersion('OpenSpec CLI 1.15.0，skills/commands 同步于 .dsh/') !== '1.15.0') {
-    issues.push('版本解析器未提取 "OpenSpec CLI 1.15.0"')
+  if (!satisfiesRange('2.3.0', '2.3.0') || satisfiesRange('2.3.1', '2.3.0')) {
+    issues.push('satisfiesRange 精确匹配逻辑异常')
   }
-  if (parseDeclaredVersion('OpenSpec CLI 无版本声明') !== null) {
-    issues.push('版本解析器对无声明文本误报')
+  if (!satisfiesRange('2.3.0', '^2.3.0') || !satisfiesRange('2.5.1', '^2.3.0') || satisfiesRange('2.2.9', '^2.3.0') || satisfiesRange('3.0.0', '^2.3.0')) {
+    issues.push('satisfiesRange ^ 范围逻辑异常')
   }
-  if (parseDeclaredVersion('OpenSpec CLI v1.15.0') !== '1.15.0') {
-    issues.push('版本解析器未兼容 "OpenSpec CLI v1.15.0"')
+  if (!satisfiesRange('0.2.5', '^0.2.3') || satisfiesRange('0.3.0', '^0.2.3') || !satisfiesRange('0.0.3', '^0.0.3') || satisfiesRange('0.0.4', '^0.0.3')) {
+    issues.push('satisfiesRange 0.x caret 语义异常')
+  }
+  if (!satisfiesRange('2.3.5', '~2.3.0') || satisfiesRange('2.4.0', '~2.3.0')) {
+    issues.push('satisfiesRange ~ 范围逻辑异常')
+  }
+  if (satisfiesRange('invalid', '^2.3.0') || satisfiesRange('2.3.0', 'latest')) {
+    issues.push('satisfiesRange 对非法版本或范围误报')
   }
 
   // test-plan 解析器：正/负例
@@ -604,7 +634,7 @@ function selfTest() {
 
   // AGENTS.md 序列解析器：正/负例
   const seq = parseDocSequence(
-    '/opsx:new <name> → proposal → specs → design → test-plan → tasks → /opsx:apply → /opsx:verify → /opsx:archive'
+    '/openspec-new-change <name> → proposal → specs → design → test-plan → tasks → /openspec-apply-change → /openspec-verify-change → /openspec-archive-change'
   )
   if (seq?.join('|') !== 'proposal|specs|design|test-plan|tasks') {
     issues.push('parseDocSequence 未正确提取工件序列')
@@ -625,7 +655,7 @@ function selfTest() {
   }
 
   // 机制层 generatedBy 解析器：正/负例
-  if (parseGeneratedBy('metadata:\n  author: openspec\n  generatedBy: "1.15.0"') !== '1.15.0') {
+  if (parseGeneratedBy('metadata:\n  author: openspec\n  generatedBy: "2.3.0"') !== '2.3.0') {
     issues.push('parseGeneratedBy 未提取 generatedBy 版本')
   }
   if (parseGeneratedBy('metadata:\n  author: openspec') !== null) {
@@ -646,15 +676,15 @@ function selfTest() {
     issues.push('repoMechanismChanges 保留顺序/内容不正确')
   }
 
-  // 指令配置预算解析器：正/负例
+  // 指令配置预算解析器：正/负例（含顶层 lifecycle 块隔离验证）
   const budget = parseConfigBudget(
-    'context: |\n  第一行\n  第二行\n\nrules:\n  proposal:\n    - 规则一\n    - 规则二\noperations:\n  apply:\n    guidance:\n      - 纪律一\n  archive:\n    guidance:\n      - 纪律二\n'
+    'context: |\n  第一行\n  第二行\n\nrules:\n  proposal:\n    - 规则一\n    - 规则二\noperations:\n  apply:\n    guidance:\n      - 纪律一\n  archive:\n    guidance:\n      - 纪律二\nlifecycle:\n  triggers:\n    - on: change.archive.completed\n      action: post-archive-gates\n      mode: auto\n'
   )
   if (budget.contextLines !== 2 || budget.contextChars !== 6 || budget.rulesCount !== 2) {
     issues.push('parseConfigBudget 未正确统计 context/rules')
   }
   if (budget.operations.apply !== 1 || budget.operations.archive !== 1) {
-    issues.push('parseConfigBudget 未正确统计 operations guidance')
+    issues.push('parseConfigBudget 未正确统计 operations guidance（或被 lifecycle 块污染）')
   }
   const emptyBudget = parseConfigBudget('schema: spec-driven-custom\n')
   if (emptyBudget.contextLines !== 0 || emptyBudget.rulesCount !== 0 || emptyBudget.operations.apply !== 0) {
@@ -678,11 +708,11 @@ console.log(`✓ CLI 来源（${LOCAL_CLI ? '仓库 node_modules 锁定版本' :
 validateAll()
 doctorCheck()
 guardDelta()
-checkCliVersion()
+const installedVersion = checkCliVersion()
 validateArchived()
 checkTestPlan()
 checkDocSequence()
-checkMechanismLayer()
+checkMechanismLayer(installedVersion)
 checkSchemaTemplates()
 checkInstructionBudget()
 

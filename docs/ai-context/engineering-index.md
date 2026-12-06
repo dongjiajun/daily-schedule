@@ -27,5 +27,5 @@
 
 ## Verification Gates
 - Node/Monorepo guardrails: `pnpm run guardrails:check` (`--self-test` via `pnpm run guardrails:self-test`)
-- Backend ArchUnit & repo checks: `cd backend; mvn -s D:\self_maven_conf\settings.xml "-Dmaven.compiler.source=21" "-Dmaven.compiler.target=21" -q -B test`
+- Backend ArchUnit & repo checks: `cd backend; mvn -q -B test` (add `-s D:\self_maven_conf\settings.xml "-Dmaven.compiler.source=21" "-Dmaven.compiler.target=21"` if local settings exist)
 - Docs & OpenSpec gates: `pnpm run docs:check` and `pnpm run openspec:check`

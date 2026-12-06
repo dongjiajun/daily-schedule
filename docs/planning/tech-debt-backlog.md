@@ -2,7 +2,7 @@
 
 > **创建**: 2026-08-15  
 > **最近核对**: 2026-11-29（完成 `docs/` 全量治理与契约-代码对账）  
-> **用途**: 登记待处理技术债与已知偏差。开工时从表内选题转为 OpenSpec 变更（`/opsx:new`），完成后删除对应条目。  
+> **用途**: 登记待处理技术债与已知偏差。开工时从表内选题转为 OpenSpec 变更（`/openspec-new-change`），完成后删除对应条目。  
 > **优先级约定**: `P1` 高危/高感知，`P2` 常规债，`P3` 低垂果实或可选优化
 
 ---
@@ -78,6 +78,6 @@
 
 ## 消费方式
 
-1. 选题后执行 `/opsx:new <kebab-case-name>` 走标准 OpenSpec 流程。
+1. 选题后执行 `/openspec-new-change <kebab-case-name>` 走标准 OpenSpec 流程。
 2. 完成后从本文件移除对应条目。
 3. 本文件不参与 `docs-check` 计数，仅作为任务源而非进度看板（进度跟踪见 [phase2-execution-plan.md](phase2-execution-plan.md)）。

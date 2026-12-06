@@ -54,7 +54,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
-        # OpenSpec CLI 版本单源：根 package.json devDependencies（精确锁定）+ pnpm-lock.yaml
+        # OpenSpec CLI 版本单源：根 package.json devDependencies（semver 范围）+ pnpm-lock.yaml 锁定
         run: pnpm install --frozen-lockfile
 
       - name: Validate OpenSpec consistency
