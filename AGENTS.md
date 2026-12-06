@@ -57,7 +57,7 @@
 |---|---|
 | 文档总览与索引维护（增删 `docs/` 文档必更） | `docs/README.md` |
 | 系统分层、模块通信、缓存/日志/PWA、测试规模基线 | `docs/architecture.md`（测试规模单源） |
-| 新增模块 / Controller / 迁移或排查核心链路 | `docs/ai-context/engineering-index.md`（同步结构计数器） |
+| 新增模块 / Controller / 迁移或排查核心链路 | `docs/ai-context/engineering-index.md`（按需更新 Golden Path 与模块入口） |
 | 微信小程序页面实现、TabBar、工程坑位 | `docs/miniprogram/overview.md` |
 | API 端点、响应/错误契约、版本变更记录 | `docs/api/overview.md`、`specs/CHANGELOG.md` |
 | 表结构、Flyway 迁移、领域模型与状态机 | `docs/database/schema.md`、`docs/uml/README.md` |

@@ -1,0 +1,54 @@
+{
+  "skillVersion": "3.0.0",
+  "tier": "full",
+  "mode": "enforce",
+  "runnerStack": "node",
+  "enabled": [
+    "index",
+    "env-parity",
+    "java-config",
+    "java-migration",
+    "java-arch"
+  ],
+  "skipped": {
+    "contract-version": "covered by scripts/sync-version.sh",
+    "java-index": "covered by root runner index check"
+  },
+  "java": {
+    "moduleDir": "backend",
+    "buildTool": "maven",
+    "rootPackage": "com.dailyschedule",
+    "features": {
+      "feign": false,
+      "dubbo": false,
+      "grpc": false,
+      "httpExchange": false,
+      "flyway": true,
+      "liquibase": false,
+      "archunit": true,
+      "junit5": true,
+      "junit4": false
+    }
+  },
+  "managed": {
+    "backend/src/test/java/com/dailyschedule/guardrails/ArchitectureGuardrailTest.java": "97e07574a67aa19011ba960231dc8257e499fc5a702d0fbf906c40be21b66e23",
+    "backend/src/test/java/com/dailyschedule/guardrails/ConfigSecretGuardrailTest.java": "1f25ca858c357406d739a0f3b6d809d17d98c51b4dd404274e8a97bda97cbdf9",
+    "backend/src/test/java/com/dailyschedule/guardrails/GuardrailSupport.java": "c954f311a06b1fb67bc82c50c8c115f60303560397457e233670d77d0cb396d6",
+    "backend/src/test/java/com/dailyschedule/guardrails/MigrationGuardrailTest.java": "3d69d10a6d78fc153de7a9c72aadb6c709a3ba4a6db6fc34d1198f85c89db796",
+    "scripts/guardrails/check-runner.mjs": "ad5df3796c368ec5bda3cab36104ea1952edaa1e0d7df60da1c660a2524ea19e",
+    "scripts/guardrails/checks/check-env-parity.mjs": "115bc8df45604eec805085f91a6b1d3b8d2d9a1bf168a88a1f62d1558c09c16e",
+    "scripts/guardrails/checks/check-index-sync.mjs": "c520daca21eca4a89bda68aee039eeef5de13306aedcfe51d192c4864d8a1658"
+  },
+  "owned": [
+    "backend/src/test/resources/archunit.properties",
+    "backend/src/test/resources/guardrails-archunit-store/421c213e-0d9f-4f30-9736-79f8ee14e5c6",
+    "backend/src/test/resources/guardrails-archunit-store/606c36ac-cf3e-4a3e-8026-3ae0c3f0922b",
+    "backend/src/test/resources/guardrails-archunit-store/61f53cf8-e05a-4e5e-bf7f-2d1444785c0e",
+    "backend/src/test/resources/guardrails-archunit-store/755f5819-2aa3-48e7-8947-0f1986e3e328",
+    "backend/src/test/resources/guardrails-archunit-store/stored.rules",
+    "backend/src/test/resources/guardrails-config-allowlist.txt",
+    "backend/src/test/resources/guardrails-migration-checksums.txt",
+    "docs/ai-context/engineering-index.md"
+  ],
+  "counters": {}
+}

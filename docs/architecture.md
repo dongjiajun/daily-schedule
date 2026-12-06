@@ -134,7 +134,7 @@ flowchart LR
 
 ## 测试基线、CI 与容器化
 
-- **后端**：47 个测试类，361 条用例，H2 内存库（MySQL 兼容模式，含 ArchUnit 与 Repo 护栏）（<!-- DOCS-CHECK: backend-test-classes=47 -->）
+- **后端**：48 个测试类，360 条用例，H2 内存库（MySQL 兼容模式，含 ArchUnit 与配置/迁移护栏）（<!-- DOCS-CHECK: backend-test-classes=48 -->）
 - **Web 前端**：59 个测试文件，325 条用例，Vitest + jsdom（<!-- DOCS-CHECK: frontend-test-files=59 -->）
 - **Playwright E2E**：16 个 spec 文件，76 条用例（71 条功能用例 + 5 条 `@visual` 截图基线，视觉快照本地执行）（<!-- DOCS-CHECK: e2e-files=16 -->）
 - **微信小程序**：8 个测试文件，86 条用例，Vitest 纯逻辑（<!-- DOCS-CHECK: miniprogram-test-files=8 -->）
