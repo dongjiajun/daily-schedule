@@ -17,19 +17,18 @@ public class PetInteraction {
 
     public PetInteraction() {}
 
-    /** 从互动结果构造记录（互动为单次，quantity 固定 1）。 */
-    public static PetInteraction of(Long petId, InteractionType type, InteractionResult result) {
+    /** 从互动增量构造记录（互动为单次，quantity 固定 1）。 */
+    public static PetInteraction of(Long petId, InteractionType type, PetDelta delta) {
         PetInteraction interaction = new PetInteraction();
         interaction.petId = petId;
         interaction.type = type;
         interaction.quantity = 1;
-        interaction.moodChange = result.getMoodChange();
-        interaction.hungerChange = result.getHungerChange();
-        interaction.experienceGain = result.getExperienceGain();
+        interaction.moodChange = delta.moodChange();
+        interaction.hungerChange = delta.hungerChange();
+        interaction.experienceGain = delta.experienceGain();
         return interaction;
     }
 
-    // Getters and setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getPetId() { return petId; }

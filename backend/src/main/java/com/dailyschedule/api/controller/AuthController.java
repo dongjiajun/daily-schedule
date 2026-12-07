@@ -55,7 +55,7 @@ public class AuthController implements AuthApi {
             request.getPassword(),
             request.getDisplayName()
         ));
-        setSseCookie(tokens.accessToken());
+        setSseCookie(tokens.accessToken(), tokens.expiresIn());
         return UserAssembler.toLoginResponse(tokens);
     }
 
@@ -63,7 +63,7 @@ public class AuthController implements AuthApi {
     public LoginResponse login(LoginRequest request) {
         log.info("login: usernameOrEmail={}", request.getUsernameOrEmail());
         Tokens tokens = authAppService.login(request.getUsernameOrEmail(), request.getPassword());
-        setSseCookie(tokens.accessToken());
+        setSseCookie(tokens.accessToken(), tokens.expiresIn());
         return UserAssembler.toLoginResponse(tokens);
     }
 
@@ -79,7 +79,7 @@ public class AuthController implements AuthApi {
     public LoginResponse refreshToken(RefreshRequest request) {
         log.info("refreshToken");
         Tokens tokens = authAppService.refresh(request.getRefreshToken());
-        setSseCookie(tokens.accessToken());
+        setSseCookie(tokens.accessToken(), tokens.expiresIn());
         return UserAssembler.toLoginResponse(tokens);
     }
 
@@ -102,7 +102,7 @@ public class AuthController implements AuthApi {
      * EventSource 不支持自定义 header，因此 SSE 必须依赖 Cookie。
      * Path 限定 {@code /api/v1/sse} 避免其他端点也读到这个 cookie。
      */
-    private void setSseCookie(String accessToken) {
+    private void setSseCookie(String accessToken, long maxAgeSeconds) {
         HttpServletResponse resp = currentResponse();
         if (resp == null) return;
         ResponseCookie cookie = ResponseCookie.from(JwtAuthFilter.SSE_COOKIE, accessToken)
@@ -110,7 +110,7 @@ public class AuthController implements AuthApi {
             .secure(cookieSecure)
             .path("/api/v1/sse")
             .sameSite("Lax")
-            .maxAge(60 * 60) // 1h；SSE 端点本身仍可正常重连，重连时若 access 已失效，前端走 refresh 后重新建立连接
+            .maxAge(maxAgeSeconds)
             .build();
         resp.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }

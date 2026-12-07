@@ -31,6 +31,17 @@ public class Task {
             && priority != null;
     }
 
+    /** 新建任务时应用默认状态、优先级与排序序号。 */
+    public void applyDefaults(int nextSortOrder) {
+        if (this.status == null) {
+            this.status = TaskStatus.TODO;
+        }
+        if (this.priority == null) {
+            this.priority = TaskPriority.MEDIUM;
+        }
+        this.sortOrder = nextSortOrder;
+    }
+
     // Getters and setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

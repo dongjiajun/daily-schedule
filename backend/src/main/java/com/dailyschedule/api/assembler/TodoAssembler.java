@@ -37,9 +37,8 @@ public class TodoAssembler {
             task.setPriority(TaskPriority.fromString(request.getPriority().getValue()));
         }
         task.setDueDate(request.getDueDate());
-        // 注：生成 DTO 的 tagIds 默认为空列表，"未提供"与"清空"在 DTO 层不可区分，
-        // 部分更新语义由 TodoApplicationService.updateTask 判定（空列表 = 未触及标签）。
-        task.setTagIds(request.getTagIds());
+        // 注：部分更新语义由 TodoApplicationService.updateTask 判定（空列表 = 未触及标签）。
+        task.setTagIds(request.getTagIds() != null ? request.getTagIds() : List.of());
         return task;
     }
 

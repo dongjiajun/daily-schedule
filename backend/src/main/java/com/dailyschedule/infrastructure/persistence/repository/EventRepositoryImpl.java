@@ -1,5 +1,6 @@
 package com.dailyschedule.infrastructure.persistence.repository;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.dailyschedule.domain.event.Event;
 import com.dailyschedule.domain.event.EventFilter;
 import com.dailyschedule.domain.event.EventRepository;
@@ -8,7 +9,6 @@ import com.dailyschedule.domain.tag.Tag;
 import com.dailyschedule.infrastructure.persistence.mapper.EventMapper;
 import com.dailyschedule.infrastructure.persistence.mapper.EventTagMapper;
 import com.dailyschedule.infrastructure.persistence.mapper.EventTagMapper.EventTagJoinRow;
-import com.dailyschedule.infrastructure.persistence.mapper.TagMapper;
 import com.dailyschedule.infrastructure.persistence.po.EventPO;
 import com.dailyschedule.infrastructure.persistence.po.EventTagPO;
 import org.springframework.stereotype.Repository;
@@ -23,12 +23,10 @@ public class EventRepositoryImpl implements EventRepository {
 
     private final EventMapper eventMapper;
     private final EventTagMapper eventTagMapper;
-    private final TagMapper tagMapper;
 
-    public EventRepositoryImpl(EventMapper eventMapper, EventTagMapper eventTagMapper, TagMapper tagMapper) {
+    public EventRepositoryImpl(EventMapper eventMapper, EventTagMapper eventTagMapper) {
         this.eventMapper = eventMapper;
         this.eventTagMapper = eventTagMapper;
-        this.tagMapper = tagMapper;
     }
 
     @Override
@@ -55,6 +53,15 @@ public class EventRepositoryImpl implements EventRepository {
     }
 
     @Override
+    public Optional<Event> findByIdAndUserId(Long id, Long userId) {
+        EventPO po = eventMapper.selectOne(new LambdaQueryWrapper<EventPO>()
+            .eq(EventPO::getId, id)
+            .eq(EventPO::getUserId, userId));
+        if (po == null) return Optional.empty();
+        return Optional.of(loadWithTags(List.of(po)).get(0));
+    }
+
+    @Override
     @Transactional
     public Event save(Event event) {
         EventPO po = toPO(event);
@@ -67,6 +74,7 @@ public class EventRepositoryImpl implements EventRepository {
             eventMapper.updateById(po);
         }
         saveTags(event.getId(), event.getTagIds());
+        backfillTags(event);
         return event;
     }
 
@@ -95,6 +103,28 @@ public class EventRepositoryImpl implements EventRepository {
                 .collect(Collectors.toList());
             eventTagMapper.batchInsert(mappings);
         }
+    }
+
+    private void backfillTags(Event event) {
+        if (event.getTagIds() == null || event.getTagIds().isEmpty()) {
+            event.setTags(Collections.emptyList());
+            if (event.getTagIds() == null) {
+                event.setTagIds(Collections.emptySet());
+            }
+            return;
+        }
+        List<EventTagJoinRow> rows = eventTagMapper.selectTagsByEventIds(Set.of(event.getId()));
+        List<Tag> tags = new ArrayList<>();
+        for (EventTagJoinRow row : rows) {
+            Tag tag = new Tag();
+            tag.setId(row.getId());
+            tag.setName(row.getName());
+            tag.setColor(row.getColor());
+            tag.setCreatedAt(row.getCreatedAt());
+            tag.setUpdatedAt(row.getUpdatedAt());
+            tags.add(tag);
+        }
+        event.setTags(tags);
     }
 
     private List<Event> loadWithTags(List<EventPO> pos) {

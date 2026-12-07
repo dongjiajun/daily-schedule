@@ -2,6 +2,7 @@ package com.dailyschedule.infrastructure.persistence.repository;
 
 import com.dailyschedule.domain.pet.PetAccessoryRepository;
 import com.dailyschedule.domain.pet.ShopItem;
+import com.dailyschedule.domain.pet.ShopItemType;
 import com.dailyschedule.infrastructure.persistence.mapper.PetAccessoryMapper;
 import com.dailyschedule.infrastructure.persistence.po.PetAccessoryPO;
 import org.springframework.stereotype.Repository;
@@ -38,7 +39,7 @@ public class PetAccessoryRepositoryImpl implements PetAccessoryRepository {
         ShopItem item = new ShopItem();
         item.setId(po.getId());
         item.setName(po.getName());
-        item.setType(po.getType());
+        item.setItemType(ShopItemType.fromString(po.getType()));
         item.setPrice(po.getPrice());
         item.setEffectMood(po.getEffectMood());
         item.setEffectHunger(po.getEffectHunger());

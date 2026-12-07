@@ -1,7 +1,7 @@
 package com.dailyschedule.application.tag;
 
-import com.dailyschedule.api.exception.BusinessException;
-import com.dailyschedule.api.exception.ResourceNotFoundException;
+import com.dailyschedule.domain.exception.BusinessException;
+import com.dailyschedule.domain.exception.ResourceNotFoundException;
 import com.dailyschedule.domain.tag.Tag;
 import com.dailyschedule.domain.tag.TagRepository;
 import org.springframework.cache.annotation.CacheEvict;
@@ -26,12 +26,8 @@ public class TagApplicationService {
     }
 
     public Tag getById(Long id, Long userId) {
-        Tag tag = tagRepository.findById(id)
+        return tagRepository.findByIdAndUserId(id, userId)
             .orElseThrow(() -> new ResourceNotFoundException("标签不存在: " + id));
-        if (!tag.getUserId().equals(userId)) {
-            throw new ResourceNotFoundException("标签不存在: " + id);
-        }
-        return tag;
     }
 
     @Transactional

@@ -39,6 +39,7 @@ classDiagram
     +String categoryColor
     +isValid() boolean
     +isOverlapping(Event) boolean
+    +hasConflictWith(Collection~Event~) boolean
     +update(Event) void
   }
 
@@ -72,15 +73,15 @@ classDiagram
     +Long tagId
   }
 
-  class NotificationChannel {
+  class ReminderChannel {
     <<interface>>
-    +supports(NotificationType) boolean
-    +send(Event) void
+    +id() ChannelId
+    +deliver(Reminder) ChannelOutcome
   }
 
-  class BrowserNotificationService {
-    +supports(NotificationType) boolean
-    +send(Event) void
+  class SseReminderChannel {
+    +id() ChannelId
+    +deliver(Reminder) ChannelOutcome
   }
 
   User "1" --> "*" Event : owns
@@ -90,7 +91,7 @@ classDiagram
   Event "1" --> "*" EventTag : has
   Tag "1" --> "*" EventTag : linked
   Event ..> EventFilter : "queried via\n(startTime/endTime/page/size 为仓储方法参数)"
-  NotificationChannel <|.. BrowserNotificationService
+  ReminderChannel <|.. SseReminderChannel
 ```
 
 ## 宠物域模型
@@ -110,14 +111,17 @@ classDiagram
     +Long currentAccessory
     +LocalDateTime lastInteractedAt
     +isValid() boolean
-    +applyInteraction(InteractionResult) void
-    +applyDecay(int, int) void
+    +play(LocalDateTime) PetDelta
+    +feed(ShopItem, LocalDateTime) PetDelta
+    +purchase(ShopItem, int, LocalDateTime) PurchaseOutcome
+    +applyReward(RewardSource, LocalDateTime) PetDelta
+    +applyDecay(DecayPolicy, LocalDateTime) boolean
   }
 
-  class PetAccessory {
+  class ShopItem {
     +Long id
     +String name
-    +AccessoryType type
+    +ShopItemType itemType
     +Integer price
     +Integer effectMood
     +Integer effectHunger
@@ -158,11 +162,11 @@ classDiagram
 
   Pet "1" --> "*" PetInteraction : records
   Pet "1" --> "*" PetReward : grants
-  Pet "*" --> "0..1" PetAccessory : currentAccessory
+  Pet "*" --> "0..1" ShopItem : currentAccessory
   PetReward --> RewardSource : uses
 ```
 
-- `PetInteraction` 与 `PetReward` 均为真实领域实体，分别通过 `PetInteractionRepository` 与 `PetRewardRepository` 持久化；互动、购买与奖励发放统一经 `Pet.applyInteraction(InteractionResult)` 执行数值钳制。
+- `PetInteraction` 与 `PetReward` 均为真实领域实体，分别通过 `PetInteractionRepository` 与 `PetRewardRepository`（`tryClaim` 原子抢占）持久化；互动、购买、奖惩与时间衰减均收口于纯 Java `Pet` 聚合根内部执行数值钳制（已移除原浅层 `PetDomainService`、`EventDomainService` 与 `TaskDomainService`）。
 
 ## 任务域模型
 
@@ -180,6 +184,7 @@ classDiagram
     +List~Long~ tagIds
     +List~Tag~ tags
     +isValid() boolean
+    +applyDefaults(int) void
   }
 
   class TaskStatus {

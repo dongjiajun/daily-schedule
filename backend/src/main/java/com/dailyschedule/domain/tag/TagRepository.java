@@ -6,9 +6,9 @@ import java.util.Optional;
 public interface TagRepository {
     List<Tag> findAll(Long userId);
     Optional<Tag> findById(Long id);
+    Optional<Tag> findByIdAndUserId(Long id, Long userId);
     Tag save(Tag tag);
     void delete(Long id);
-    List<Tag> findByEventId(Long eventId);
 
     boolean existsByName(String name, Long userId);
 

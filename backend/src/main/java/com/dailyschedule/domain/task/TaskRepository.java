@@ -5,6 +5,7 @@ import java.util.Optional;
 
 public interface TaskRepository {
     Optional<Task> findById(Long id);
+    Optional<Task> findByIdAndUserId(Long id, Long userId);
     List<Task> findByUserId(Long userId, TaskStatus status, TaskPriority priority, Long tagId);
     Task save(Task task);
     Task update(Task task);

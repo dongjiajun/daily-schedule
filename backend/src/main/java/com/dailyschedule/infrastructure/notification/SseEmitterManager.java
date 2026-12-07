@@ -50,19 +50,27 @@ public class SseEmitterManager {
         }
     }
 
-    public void sendToUser(Long userId, String event) {
+    /**
+     * 向指定用户所有活跃 SSE 连接推送 {@code reminder} 事件，返回实际成功送达的 emitter 数量。
+     */
+    public int sendToUser(Long userId, String event) {
         List<SseEmitter> list = userEmitters.get(userId);
-        if (list == null) return;
+        if (list == null) {
+            return 0;
+        }
+        int delivered = 0;
         for (SseEmitter emitter : list) {
             try {
                 emitter.send(SseEmitter.event()
                     .name("reminder")
                     .data(event));
+                delivered++;
             } catch (IOException e) {
                 remove(userId, emitter);
                 log.warn("SSE 发送失败，已移除连接: {}", e.getMessage());
             }
         }
+        return delivered;
     }
 
     @Scheduled(fixedRateString = "${sse.heartbeat.intervalMs:30000}")

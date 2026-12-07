@@ -6,6 +6,7 @@ import java.util.Optional;
 public interface CategoryRepository {
     List<Category> findAll(Long userId);
     Optional<Category> findById(Long id);
+    Optional<Category> findByIdAndUserId(Long id, Long userId);
     Category save(Category category);
     void delete(Long id);
     boolean existsByName(String name, Long userId);

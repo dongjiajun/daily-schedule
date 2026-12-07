@@ -1,8 +1,11 @@
 package com.dailyschedule.api.exception;
 
 import com.dailyschedule.api.generated.dto.ModelApiResponse;
-import com.dailyschedule.application.auth.AuthApplicationService.DuplicateAccountException;
-import com.dailyschedule.application.auth.AuthApplicationService.InvalidCredentialsException;
+import com.dailyschedule.domain.exception.BusinessException;
+import com.dailyschedule.domain.exception.DuplicateAccountException;
+import com.dailyschedule.domain.exception.InvalidCredentialsException;
+import com.dailyschedule.domain.exception.ResourceNotFoundException;
+import com.dailyschedule.domain.pet.PetDomainException;
 import com.dailyschedule.infrastructure.wechat.WechatApiException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +41,19 @@ public class GlobalExceptionHandler {
         return buildResponse(409, ex.getMessage());
     }
 
+    @ExceptionHandler(PetDomainException.class)
+    public ResponseEntity<ModelApiResponse> handlePetDomain(PetDomainException ex) {
+        HttpStatus status = switch (ex) {
+            case PetDomainException.NotFound ignored -> HttpStatus.NOT_FOUND;
+            case PetDomainException.ItemNotFound ignored -> HttpStatus.NOT_FOUND;
+            case PetDomainException.AlreadyExists ignored -> HttpStatus.CONFLICT;
+            case PetDomainException.NoFoodAvailable ignored -> HttpStatus.CONFLICT;
+            case PetDomainException.RuleViolation ignored -> HttpStatus.BAD_REQUEST;
+        };
+        log.warn("宠物领域异常 ({}): {}", status.value(), ex.getMessage());
+        return ResponseEntity.status(status).body(buildResponse(status.value(), ex.getMessage()));
+    }
+
     @ExceptionHandler(InvalidCredentialsException.class)
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     public ModelApiResponse handleInvalidCredentials(InvalidCredentialsException ex) {
@@ -55,7 +71,6 @@ public class GlobalExceptionHandler {
 
     /**
      * 微信 API 错误：40029（code 无效，客户端语义）→ HTTP 400；其余 → HTTP 502（上游服务错误）。
-     * 两种状态码动态返回，故用 ResponseEntity 而非 @ResponseStatus。
      */
     @ExceptionHandler(WechatApiException.class)
     public ResponseEntity<ModelApiResponse> handleWechat(WechatApiException ex) {
@@ -103,7 +118,6 @@ public class GlobalExceptionHandler {
         return buildResponse(500, "服务器内部错误");
     }
 
-    /** 统一响应构造：message 携带 requestId（MDC 有值时），用户凭响应即可定位日志。 */
     private ModelApiResponse buildResponse(int code, String message) {
         ModelApiResponse resp = new ModelApiResponse();
         resp.setCode(code);

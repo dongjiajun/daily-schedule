@@ -6,6 +6,9 @@ import com.dailyschedule.api.generated.dto.PurchaseResult;
 import com.dailyschedule.api.generated.dto.RewardResult;
 import com.dailyschedule.api.generated.dto.ShopItem;
 import com.dailyschedule.domain.pet.Pet;
+import com.dailyschedule.domain.pet.PetDelta;
+import com.dailyschedule.domain.pet.PurchaseOutcome;
+import com.dailyschedule.domain.pet.RewardOutcome;
 
 public class PetAssembler {
 
@@ -27,18 +30,17 @@ public class PetAssembler {
             .createdAt(pet.getCreatedAt());
     }
 
-    public static InteractionResult toInteractionResultDto(
-        com.dailyschedule.domain.pet.InteractionResult domain) {
-        if (domain == null) return null;
+    public static InteractionResult toInteractionResultDto(PetDelta delta) {
+        if (delta == null) return null;
         return new InteractionResult()
-            .moodChange(domain.getMoodChange())
-            .hungerChange(domain.getHungerChange())
-            .experienceGain(domain.getExperienceGain())
-            .coinChange(domain.getCoinChange())
-            .newMood(domain.getNewMood())
-            .newHunger(domain.getNewHunger())
-            .newExperience(domain.getNewExperience())
-            .newCoins(domain.getNewCoins());
+            .moodChange(delta.moodChange())
+            .hungerChange(delta.hungerChange())
+            .experienceGain(delta.experienceGain())
+            .coinChange(delta.coinChange())
+            .newMood(delta.newMood())
+            .newHunger(delta.newHunger())
+            .newExperience(delta.newExperience())
+            .newCoins(delta.newCoins());
     }
 
     public static ShopItem toShopItemDto(com.dailyschedule.domain.pet.ShopItem domain) {
@@ -53,31 +55,36 @@ public class PetAssembler {
             .effectExperience(domain.getEffectExperience());
     }
 
-    public static PurchaseResult toPurchaseResultDto(
-        com.dailyschedule.domain.pet.PurchaseResult domain) {
-        if (domain == null) return null;
+    public static PurchaseResult toPurchaseResultDto(PurchaseOutcome outcome) {
+        if (outcome == null) return null;
         return new PurchaseResult()
-            .success(domain.isSuccess())
-            .itemName(domain.getItemName())
-            .quantity(domain.getQuantity())
-            .totalCost(domain.getTotalCost())
-            .newCoins(domain.getNewCoins())
-            .newMood(domain.getNewMood())
-            .newHunger(domain.getNewHunger())
-            .newExperience(domain.getNewExperience())
-            .equippedAccessoryId(domain.getEquippedAccessoryId());
+            .success(true)
+            .itemName(outcome.itemName())
+            .quantity(outcome.quantity())
+            .totalCost(outcome.totalCost())
+            .newCoins(outcome.newCoins())
+            .newMood(outcome.newMood())
+            .newHunger(outcome.newHunger())
+            .newExperience(outcome.newExperience())
+            .equippedAccessoryId(outcome.equippedAccessoryId());
     }
 
-    public static RewardResult toRewardResultDto(
-        com.dailyschedule.domain.pet.RewardResult domain) {
-        if (domain == null) return null;
-        return new RewardResult()
-            .granted(domain.isGranted())
-            .coinChange(domain.getCoinChange())
-            .experienceGain(domain.getExperienceGain())
-            .moodChange(domain.getMoodChange())
-            .newCoins(domain.getNewCoins())
-            .newExperience(domain.getNewExperience())
-            .newMood(domain.getNewMood());
+    public static RewardResult toRewardResultDto(RewardOutcome outcome) {
+        if (outcome == null) return null;
+        return switch (outcome) {
+            case RewardOutcome.Granted g -> new RewardResult()
+                .granted(true)
+                .coinChange(g.coinChange())
+                .experienceGain(g.experienceGain())
+                .moodChange(g.moodChange())
+                .newCoins(g.newCoins())
+                .newExperience(g.newExperience())
+                .newMood(g.newMood());
+            case RewardOutcome.Skipped s -> new RewardResult()
+                .granted(false)
+                .coinChange(0)
+                .experienceGain(0)
+                .moodChange(0);
+        };
     }
 }

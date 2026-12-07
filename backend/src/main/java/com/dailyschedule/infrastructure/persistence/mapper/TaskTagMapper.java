@@ -3,6 +3,7 @@ package com.dailyschedule.infrastructure.persistence.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.dailyschedule.infrastructure.persistence.po.TaskTagPO;
 import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -13,6 +14,9 @@ import java.util.List;
 
 @Mapper
 public interface TaskTagMapper extends BaseMapper<TaskTagPO> {
+
+    @Insert("<script>INSERT INTO task_tags (task_id, tag_id) VALUES <foreach collection='list' item='item' separator=','>(#{item.taskId}, #{item.tagId})</foreach></script>")
+    void batchInsert(@Param("list") List<TaskTagPO> list);
 
     @Delete("DELETE FROM task_tags WHERE task_id = #{taskId}")
     int deleteByTaskId(@Param("taskId") Long taskId);

@@ -3,7 +3,6 @@ package com.dailyschedule.infrastructure.persistence.repository;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.dailyschedule.domain.tag.Tag;
 import com.dailyschedule.domain.tag.TagRepository;
-import com.dailyschedule.infrastructure.persistence.mapper.EventTagMapper;
 import com.dailyschedule.infrastructure.persistence.mapper.TagMapper;
 import com.dailyschedule.infrastructure.persistence.po.TagPO;
 import org.springframework.stereotype.Repository;
@@ -16,11 +15,9 @@ import java.util.stream.Collectors;
 public class TagRepositoryImpl implements TagRepository {
 
     private final TagMapper tagMapper;
-    private final EventTagMapper eventTagMapper;
 
-    public TagRepositoryImpl(TagMapper tagMapper, EventTagMapper eventTagMapper) {
+    public TagRepositoryImpl(TagMapper tagMapper) {
         this.tagMapper = tagMapper;
-        this.eventTagMapper = eventTagMapper;
     }
 
     @Override
@@ -34,6 +31,14 @@ public class TagRepositoryImpl implements TagRepository {
     @Override
     public Optional<Tag> findById(Long id) {
         TagPO po = tagMapper.selectById(id);
+        return po == null ? Optional.empty() : Optional.of(toDomain(po));
+    }
+
+    @Override
+    public Optional<Tag> findByIdAndUserId(Long id, Long userId) {
+        TagPO po = tagMapper.selectOne(new LambdaQueryWrapper<TagPO>()
+            .eq(TagPO::getId, id)
+            .eq(TagPO::getUserId, userId));
         return po == null ? Optional.empty() : Optional.of(toDomain(po));
     }
 
@@ -54,14 +59,6 @@ public class TagRepositoryImpl implements TagRepository {
     @Override
     public void delete(Long id) {
         tagMapper.deleteById(id);
-    }
-
-    @Override
-    public List<Tag> findByEventId(Long eventId) {
-        List<Long> tagIds = eventTagMapper.selectTagIdsByEventId(eventId);
-        if (tagIds.isEmpty()) return List.of();
-        return tagMapper.selectBatchIds(tagIds).stream()
-            .map(this::toDomain).collect(Collectors.toList());
     }
 
     @Override

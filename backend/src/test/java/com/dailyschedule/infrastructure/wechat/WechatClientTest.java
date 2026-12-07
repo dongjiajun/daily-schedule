@@ -1,11 +1,20 @@
 package com.dailyschedule.infrastructure.wechat;
 
+import com.dailyschedule.domain.user.WechatAuthPort;
+import com.dailyschedule.infrastructure.config.WechatConfig;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.client.RestClientTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.client.RestClient;
+
+import java.lang.reflect.Field;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,10 +24,6 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-/**
- * WechatClient 单测：mock 微信 jscode2session 响应，覆盖成功/40029/其他 errcode/HTTP 异常。
- * 微信真实响应 Content-Type 为 text/plain（非 application/json），用例按真实行为构造。
- */
 @RestClientTest(WechatClient.class)
 class WechatClientTest {
 
@@ -28,35 +33,60 @@ class WechatClientTest {
     @Autowired
     private MockRestServiceServer server;
 
+    @AfterEach
+    void resetTxFlag() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
     @Test
-    void resolveOpenId_成功响应_返回openid() {
+    @DisplayName("实现 domain.user.WechatAuthPort 且 WechatConfig 装配 2s/3s 超时请求工厂")
+    void client_implementsDomainPortWithTimeouts() throws Exception {
+        assertThat(wechatClient).isInstanceOf(WechatAuthPort.class);
+        assertThat(WechatConfig.CONNECT_TIMEOUT.toSeconds()).isEqualTo(2);
+        assertThat(WechatConfig.READ_TIMEOUT.toSeconds()).isEqualTo(3);
+
+        RestClient.Builder builder = RestClient.builder();
+        new WechatConfig().wechatRestClientCustomizer().customize(builder);
+        Field rfField = builder.getClass().getDeclaredField("requestFactory");
+        rfField.setAccessible(true);
+        assertThat(rfField.get(builder)).isInstanceOf(JdkClientHttpRequestFactory.class);
+    }
+
+    @Test
+    @DisplayName("活跃事务内误调 WechatClient.resolveOpenId 抛出 IllegalStateException")
+    void resolveOpenId_insideActiveTransaction_throwsIllegalState() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+
+        assertThatThrownBy(() -> wechatClient.resolveOpenId("any-code"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("事务");
+    }
+
+    @Test
+    @DisplayName("text/plain JSON 解析与 40029 / 5xx / 缺 openid 错误码映射")
+    void resolveOpenId_parsesTextPlainAndMapsErrorCodes() {
         server.expect(requestTo(containsString("js_code=test-code")))
             .andRespond(withSuccess(
                 "{\"session_key\":\"sk\",\"openid\":\"oX1xK4testopenid\"}",
                 MediaType.TEXT_PLAIN));
+        assertThat(wechatClient.resolveOpenId("test-code")).isEqualTo("oX1xK4testopenid");
+        server.verify();
+        server.reset();
 
-        String openid = wechatClient.resolveOpenId("test-code");
-
-        assertThat(openid).isEqualTo("oX1xK4testopenid");
-    }
-
-    @Test
-    void resolveOpenId_成功响应带errcode0_返回openid() {
         server.expect(requestTo(containsString("jscode2session")))
             .andRespond(withSuccess(
                 "{\"openid\":\"oX1xK4zero\",\"errcode\":0,\"errmsg\":\"ok\"}",
                 MediaType.TEXT_PLAIN));
-
         assertThat(wechatClient.resolveOpenId("any-code")).isEqualTo("oX1xK4zero");
-    }
+        server.verify();
+        server.reset();
 
-    @Test
-    void resolveOpenId_errcode40029_抛invalidCode异常() {
         server.expect(requestTo(containsString("jscode2session")))
             .andRespond(withSuccess(
                 "{\"errcode\":40029,\"errmsg\":\"invalid code\"}",
                 MediaType.TEXT_PLAIN));
-
         assertThatThrownBy(() -> wechatClient.resolveOpenId("expired-code"))
             .isInstanceOf(WechatApiException.class)
             .satisfies(e -> {
@@ -64,15 +94,13 @@ class WechatClientTest {
                 assertThat(ex.isInvalidCode()).isTrue();
                 assertThat(ex.getErrcode()).isEqualTo(40029);
             });
-    }
+        server.verify();
+        server.reset();
 
-    @Test
-    void resolveOpenId_其他errcode_抛非invalidCode异常() {
         server.expect(requestTo(containsString("jscode2session")))
             .andRespond(withSuccess(
                 "{\"errcode\":40125,\"errmsg\":\"invalid appsecret\"}",
                 MediaType.TEXT_PLAIN));
-
         assertThatThrownBy(() -> wechatClient.resolveOpenId("any-code"))
             .isInstanceOf(WechatApiException.class)
             .satisfies(e -> {
@@ -80,35 +108,29 @@ class WechatClientTest {
                 assertThat(ex.isInvalidCode()).isFalse();
                 assertThat(ex.getErrcode()).isEqualTo(40125);
             });
-    }
+        server.verify();
+        server.reset();
 
-    @Test
-    void resolveOpenId_微信服务5xx_抛network异常() {
         server.expect(requestTo(containsString("jscode2session")))
             .andRespond(withServerError());
-
         assertThatThrownBy(() -> wechatClient.resolveOpenId("any-code"))
             .isInstanceOf(WechatApiException.class)
             .satisfies(e -> assertThat(((WechatApiException) e).getErrcode())
                 .isEqualTo(WechatApiException.ERR_NETWORK));
-    }
+        server.verify();
+        server.reset();
 
-    @Test
-    void resolveOpenId_成功但缺openid字段_抛network异常() {
         server.expect(requestTo(containsString("jscode2session")))
             .andRespond(withSuccess("{\"session_key\":\"sk\"}", MediaType.TEXT_PLAIN));
-
         assertThatThrownBy(() -> wechatClient.resolveOpenId("any-code"))
             .isInstanceOf(WechatApiException.class)
             .satisfies(e -> assertThat(((WechatApiException) e).getErrcode())
                 .isEqualTo(WechatApiException.ERR_NETWORK));
-    }
+        server.verify();
+        server.reset();
 
-    @Test
-    void resolveOpenId_非200状态码_抛network异常() {
         server.expect(requestTo(containsString("jscode2session")))
             .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-
         assertThatThrownBy(() -> wechatClient.resolveOpenId("any-code"))
             .isInstanceOf(WechatApiException.class)
             .satisfies(e -> assertThat(((WechatApiException) e).getErrcode())

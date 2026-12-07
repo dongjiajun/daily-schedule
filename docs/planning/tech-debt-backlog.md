@@ -1,7 +1,7 @@
 # 技术债与延后清单（Backlog）
 
 > **创建**: 2026-08-15  
-> **最近核对**: 2026-11-29（完成 `docs/` 全量治理与契约-代码对账）  
+> **最近核对**: 2026-12-07（完成 `backend-deep-modules-v1` 后端深模块升级）  
 > **用途**: 登记待处理技术债与已知偏差。开工时从表内选题转为 OpenSpec 变更（`/openspec-new-change`），完成后删除对应条目。  
 > **优先级约定**: `P1` 高危/高感知，`P2` 常规债，`P3` 低垂果实或可选优化
 
@@ -11,19 +11,15 @@
 
 | # | 优先级 | 问题 | 位置 |
 |---|--------|------|------|
-| O5 | P2 | 抽 `JwtPort` / `CurrentUserPort`——应用层直接依赖 `infrastructure.security` | `AuthApplicationService.java:9,39`、`PetApplicationService.java:6,20`、`TodoApplicationService.java:7,19` |
-| O6 | P2 | 授权模式统一——Controller 传 `userId` 与 Service 内取 `CurrentUser` 两套并存 | `EventController` vs `PetController` / `TodoController` |
-| O7 | P2 | partial update 样板 4 处重复 | `Event.java:57-69`、`TodoApplicationService.java:58-82`、`CategoryApplicationService.java:51-62`、`TagApplicationService.java:51-61` |
-| — | P2 | 测试盲区：`domain/category` + `domain/tag` 零单元测试 | `backend/src/test/java/.../domain/` |
-| O11 | P3 | `TaskDomainService.assignSortOrderForMove` 死代码与排序双轨 | `TaskDomainService.java:25-29` |
-| O13 | P3 | `PetDomainService` 使用 `@Component` + `@Value` 注入配置，偏离纯 POJO 约定 | `PetDomainService.java:12-28` |
+| O5 | P2 | 可选抽 `JwtPort` 隔离 `infrastructure.security.JwtUtil` 依赖（`CurrentUserService` 与 `io.jsonwebtoken` 已彻底从应用层移除） | `AuthApplicationService.java` |
+| O7 | P2 | partial update 样板 3 处重复（`EventAssembler`/`Event` 已处理 `tagIds` 为 null 语义） | `TodoApplicationService.java:55-80`、`CategoryApplicationService.java:47-58`、`TagApplicationService.java:47-57` |
 | P14-P19 | P3 | 内嵌 record/异常、魔法数组、跨包常量与方言 SQL 零星清理 | 后端各模块 |
 
 ## 契约与实现偏差（2026-11-29 对账发现）
 
 | # | 优先级 | 偏差描述 | 位置 |
 |---|--------|----------|------|
-| C1 | P2 | `POST /pets/me/interact`：OpenAPI 声明缺省 `itemId` 选最便宜食物并接收 `quantity`；后端实际按 `id ASC` 取首个 `FOOD`（10 币 `小鱼干` 而非 5 币 `玩具球`）且 `PetController` 未透传 `quantity`（固定 `1`） | `specs/openapi.yaml:1180`、`PetApplicationService.java:86-94`、`PetController.java:59-64` |
+| C1 | P2 | `POST /pets/me/interact`：OpenAPI 声明缺省 `itemId` 选最便宜食物并接收 `quantity`；后端实际按 `id ASC` 取首个 `FOOD`（10 币 `小鱼干` 而非 5 币 `玩具球`）且 `PetController` 未透传 `quantity`（固定 `1`） | `specs/openapi.yaml:1180`、`PetCompanion.java:152-161`、`PetController.java:68-79` |
 | C2 | P2 | `POST /auth/refresh`：后端 `AuthController` 已签发 `dsa_sse_session` Cookie，但 OpenAPI `/auth/refresh` 响应尚未声明 `Set-Cookie` header | `AuthController.java:82`、`specs/openapi.yaml:141` |
 
 ## 可观测性

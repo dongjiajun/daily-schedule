@@ -1,9 +1,9 @@
 package com.dailyschedule.application.category;
 
-import com.dailyschedule.api.exception.BusinessException;
-import com.dailyschedule.api.exception.ResourceNotFoundException;
 import com.dailyschedule.domain.category.Category;
 import com.dailyschedule.domain.category.CategoryRepository;
+import com.dailyschedule.domain.exception.BusinessException;
+import com.dailyschedule.domain.exception.ResourceNotFoundException;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -26,12 +26,8 @@ public class CategoryApplicationService {
     }
 
     public Category getById(Long id, Long userId) {
-        Category category = categoryRepository.findById(id)
+        return categoryRepository.findByIdAndUserId(id, userId)
             .orElseThrow(() -> new ResourceNotFoundException("分类不存在: " + id));
-        if (!category.getUserId().equals(userId)) {
-            throw new ResourceNotFoundException("分类不存在: " + id);
-        }
-        return category;
     }
 
     @Transactional

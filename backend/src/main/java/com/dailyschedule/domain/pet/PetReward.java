@@ -17,19 +17,19 @@ public class PetReward {
 
     public PetReward() {}
 
-    /** 从互动结果构造发放记录。 */
-    public static PetReward of(Long petId, RewardSource source, String refId, InteractionResult interaction) {
+    /** 从奖励来源枚举构造幂等流水记录。 */
+    public static PetReward of(Long petId, RewardSource source, String refId, LocalDateTime createdAt) {
         PetReward reward = new PetReward();
         reward.petId = petId;
         reward.source = source;
         reward.refId = refId;
-        reward.coinChange = interaction.getCoinChange();
-        reward.experienceGain = interaction.getExperienceGain();
-        reward.moodChange = interaction.getMoodChange();
+        reward.coinChange = source.getCoinChange();
+        reward.experienceGain = source.getExperienceGain();
+        reward.moodChange = source.getMoodChange();
+        reward.createdAt = createdAt;
         return reward;
     }
 
-    // Getters and setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getPetId() { return petId; }

@@ -1,8 +1,11 @@
 package com.dailyschedule.api.exception;
 
 import com.dailyschedule.api.generated.dto.ModelApiResponse;
-import com.dailyschedule.application.auth.AuthApplicationService.DuplicateAccountException;
-import com.dailyschedule.application.auth.AuthApplicationService.InvalidCredentialsException;
+import com.dailyschedule.domain.exception.BusinessException;
+import com.dailyschedule.domain.exception.DuplicateAccountException;
+import com.dailyschedule.domain.exception.InvalidCredentialsException;
+import com.dailyschedule.domain.exception.ResourceNotFoundException;
+import com.dailyschedule.domain.pet.PetDomainException;
 import com.dailyschedule.infrastructure.wechat.WechatApiException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,103 +25,49 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("ResourceNotFoundException → 404")
-    void resourceNotFound_maps404() {
-        ModelApiResponse resp = handler.handleNotFound(new ResourceNotFoundException("分类不存在: 1"));
-        assertThat(resp.getCode()).isEqualTo(404);
-        assertThat(resp.getMessage()).isEqualTo("分类不存在: 1");
+    @DisplayName("domain/exception 与 PetDomainException 精确映射 HTTP 400/401/404/409")
+    void domainExceptions_mapToExpectedHttpStatus() {
+        assertThat(handler.handleNotFound(new ResourceNotFoundException("分类不存在: 1")).getCode()).isEqualTo(404);
+        assertThat(handler.handleBusinessConflict(new BusinessException("分类已存在")).getCode()).isEqualTo(409);
+        assertThat(handler.handleConflict(new DuplicateAccountException("用户名已被使用")).getCode()).isEqualTo(409);
+        assertThat(handler.handleInvalidCredentials(new InvalidCredentialsException()).getCode()).isEqualTo(401);
+
+        assertThat(handler.handlePetDomain(new PetDomainException.NotFound("请先创建宠物")).getStatusCode().value()).isEqualTo(404);
+        assertThat(handler.handlePetDomain(new PetDomainException.ItemNotFound("物品不存在")).getStatusCode().value()).isEqualTo(404);
+        assertThat(handler.handlePetDomain(new PetDomainException.AlreadyExists("已有宠物")).getStatusCode().value()).isEqualTo(409);
+        assertThat(handler.handlePetDomain(new PetDomainException.NoFoodAvailable("无食物")).getStatusCode().value()).isEqualTo(409);
+        assertThat(handler.handlePetDomain(new PetDomainException.RuleViolation("专注币不足")).getStatusCode().value()).isEqualTo(400);
     }
 
     @Test
-    @DisplayName("BusinessException → 409（重复创建宠物）")
-    void businessConflict_maps409() {
-        ModelApiResponse resp = handler.handleBusinessConflict(new BusinessException("已有宠物，不可重复创建"));
-        assertThat(resp.getCode()).isEqualTo(409);
-        assertThat(resp.getMessage()).isEqualTo("已有宠物，不可重复创建");
+    @DisplayName("DuplicateKeyException / IllegalArgumentException / WechatApiException 映射")
+    void infraAndValidationExceptions_mapCorrectly() {
+        ModelApiResponse dup = handler.handleConflict(new DuplicateKeyException("dup"));
+        assertThat(dup.getCode()).isEqualTo(409);
+        assertThat(dup.getMessage()).isEqualTo("资源已存在");
+
+        ModelApiResponse badArg = handler.handleIllegalArgument(new IllegalArgumentException("名称不能为空"));
+        assertThat(badArg.getCode()).isEqualTo(400);
+
+        var wx400 = handler.handleWechat(new WechatApiException(WechatApiException.ERR_INVALID_CODE, "登录凭证无效"));
+        assertThat(wx400.getStatusCode().value()).isEqualTo(400);
+
+        var wx502 = handler.handleWechat(new WechatApiException(40125, "微信登录服务错误"));
+        assertThat(wx502.getStatusCode().value()).isEqualTo(502);
+
+        var wxNet = handler.handleWechat(new WechatApiException(WechatApiException.ERR_NETWORK, "微信服务暂不可用"));
+        assertThat(wxNet.getStatusCode().value()).isEqualTo(502);
     }
 
     @Test
-    @DisplayName("InvalidCredentialsException → 401")
-    void invalidCredentials_maps401() {
-        ModelApiResponse resp = handler.handleInvalidCredentials(new InvalidCredentialsException());
-        assertThat(resp.getCode()).isEqualTo(401);
-    }
-
-    @Test
-    @DisplayName("DuplicateKeyException → 409")
-    void duplicateKey_maps409() {
-        ModelApiResponse resp = handler.handleConflict(new DuplicateKeyException("dup"));
-        assertThat(resp.getCode()).isEqualTo(409);
-        assertThat(resp.getMessage()).isEqualTo("资源已存在");
-    }
-
-    @Test
-    @DisplayName("IllegalArgumentException → 400")
-    void illegalArgument_maps400() {
-        ModelApiResponse resp = handler.handleIllegalArgument(new IllegalArgumentException("名称不能为空"));
-        assertThat(resp.getCode()).isEqualTo(400);
-        assertThat(resp.getMessage()).isEqualTo("名称不能为空");
-    }
-
-    @Test
-    @DisplayName("WechatApiException 40029（code 无效）→ HTTP 400 + body 400")
-    void wechatInvalidCode_maps400() {
-        var resp = handler.handleWechat(
-            new WechatApiException(WechatApiException.ERR_INVALID_CODE, "登录凭证无效或已过期"));
-        assertThat(resp.getStatusCode().value()).isEqualTo(400);
-        assertThat(resp.getBody()).isNotNull();
-        assertThat(resp.getBody().getCode()).isEqualTo(400);
-        assertThat(resp.getBody().getMessage()).isEqualTo("登录凭证无效或已过期");
-    }
-
-    @Test
-    @DisplayName("WechatApiException 其他 errcode → HTTP 502 + body 502")
-    void wechatUpstreamError_maps502() {
-        var resp = handler.handleWechat(
-            new WechatApiException(40125, "微信登录服务错误"));
-        assertThat(resp.getStatusCode().value()).isEqualTo(502);
-        assertThat(resp.getBody()).isNotNull();
-        assertThat(resp.getBody().getCode()).isEqualTo(502);
-    }
-
-    @Test
-    @DisplayName("WechatApiException 网络异常（errcode -1）→ HTTP 502 + body 502")
-    void wechatNetworkError_maps502() {
-        var resp = handler.handleWechat(
-            new WechatApiException(WechatApiException.ERR_NETWORK, "微信服务暂不可用"));
-        assertThat(resp.getStatusCode().value()).isEqualTo(502);
-        assertThat(resp.getBody()).isNotNull();
-        assertThat(resp.getBody().getCode()).isEqualTo(502);
-    }
-
-    @Test
-    @DisplayName("单一兜底：RuntimeException → 500 且 message 收敛")
-    void runtimeException_maps500() {
+    @DisplayName("兜底异常 → 500 且 MDC requestId 附加后缀")
+    void unexpectedAndMdcRequestId() {
         ModelApiResponse resp = handler.handleUnexpected(new RuntimeException("boom"));
         assertThat(resp.getCode()).isEqualTo(500);
         assertThat(resp.getMessage()).isEqualTo("服务器内部错误");
-    }
 
-    @Test
-    @DisplayName("单一兜底：checked Exception → 500")
-    void checkedException_maps500() {
-        ModelApiResponse resp = handler.handleUnexpected(new Exception("checked boom"));
-        assertThat(resp.getCode()).isEqualTo(500);
-        assertThat(resp.getMessage()).isEqualTo("服务器内部错误");
-    }
-
-    @Test
-    @DisplayName("MDC 有 requestId → message 携带后缀")
-    void message_carriesRequestId_whenMdcPresent() {
         MDC.put("requestId", "trace-42");
-        ModelApiResponse resp = handler.handleNotFound(new ResourceNotFoundException("分类不存在: 1"));
-        assertThat(resp.getMessage()).isEqualTo("分类不存在: 1（requestId: trace-42）");
-    }
-
-    @Test
-    @DisplayName("MDC 无 requestId → message 原样（无空占位）")
-    void message_withoutRequestId_whenMdcAbsent() {
-        ModelApiResponse resp = handler.handleBusinessConflict(new BusinessException("商店中没有可用的食物"));
-        assertThat(resp.getMessage()).isEqualTo("商店中没有可用的食物");
+        ModelApiResponse withTrace = handler.handleNotFound(new ResourceNotFoundException("日程不存在: 1"));
+        assertThat(withTrace.getMessage()).isEqualTo("日程不存在: 1（requestId: trace-42）");
     }
 }

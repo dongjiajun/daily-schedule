@@ -96,12 +96,14 @@ class JwtUtilTest {
     }
 
     @Test
-    @DisplayName("v1.1 兼容入口 generateToken == generateAccessToken")
-    void legacyEntryEquivalent() {
-        String legacy = util.generateToken(5L, "x");
-        Claims claims = util.parse(legacy, JwtUtil.TYPE_ACCESS);
-        assertThat(claims).isNotNull();
-        assertThat(claims.getSubject()).isEqualTo("5");
+    @DisplayName("parseAccessUserId / parseRefreshUserId：单次解析并校验类型")
+    void parseAccessAndRefreshUserId() {
+        String access = util.generateAccessToken(99L, "x");
+        String refresh = util.generateRefreshToken(88L, "y");
+        assertThat(util.parseAccessUserId(access)).contains(99L);
+        assertThat(util.parseAccessUserId(refresh)).isEmpty();
+        assertThat(util.parseRefreshUserId(refresh)).contains(88L);
+        assertThat(util.parseRefreshUserId(access)).isEmpty();
     }
 
     @Test

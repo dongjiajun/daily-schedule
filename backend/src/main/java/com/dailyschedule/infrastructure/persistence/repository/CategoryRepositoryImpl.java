@@ -35,6 +35,14 @@ public class CategoryRepositoryImpl implements CategoryRepository {
     }
 
     @Override
+    public Optional<Category> findByIdAndUserId(Long id, Long userId) {
+        CategoryPO po = categoryMapper.selectOne(new LambdaQueryWrapper<CategoryPO>()
+            .eq(CategoryPO::getId, id)
+            .eq(CategoryPO::getUserId, userId));
+        return po == null ? Optional.empty() : Optional.of(toDomain(po));
+    }
+
+    @Override
     public Category save(Category category) {
         CategoryPO po = toPO(category);
         if (category.getId() == null) {

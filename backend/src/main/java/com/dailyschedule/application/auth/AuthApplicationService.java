@@ -1,24 +1,26 @@
 package com.dailyschedule.application.auth;
 
-import com.dailyschedule.api.exception.ResourceNotFoundException;
 import com.dailyschedule.domain.category.Category;
 import com.dailyschedule.domain.category.CategoryRepository;
+import com.dailyschedule.domain.exception.DuplicateAccountException;
+import com.dailyschedule.domain.exception.InvalidCredentialsException;
+import com.dailyschedule.domain.exception.ResourceNotFoundException;
 import com.dailyschedule.domain.user.PasswordHasher;
 import com.dailyschedule.domain.user.User;
 import com.dailyschedule.domain.user.UserRepository;
+import com.dailyschedule.domain.user.WechatAuthPort;
 import com.dailyschedule.infrastructure.security.JwtUtil;
-import com.dailyschedule.infrastructure.wechat.WechatAuthPort;
-import io.jsonwebtoken.Claims;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * 认证用例编排。<br>
- * 不依赖任何 web / HTTP / cookie 概念；仅围绕 User 聚合 + JWT 端口工作。
+ * 认证用例编排（零 Web/HTTP/Cookie 耦合；微信外呼严格置于事务外，仅落库阶段开启短事务）。
  */
 @Service
 public class AuthApplicationService {
@@ -38,17 +40,23 @@ public class AuthApplicationService {
     private final PasswordHasher passwordHasher;
     private final JwtUtil jwtUtil;
     private final WechatAuthPort wechatAuthPort;
+    private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
 
     public AuthApplicationService(UserRepository userRepository,
                                   CategoryRepository categoryRepository,
                                   PasswordHasher passwordHasher,
                                   JwtUtil jwtUtil,
-                                  WechatAuthPort wechatAuthPort) {
+                                  WechatAuthPort wechatAuthPort,
+                                  TransactionTemplate transactionTemplate,
+                                  Clock clock) {
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
         this.passwordHasher = passwordHasher;
         this.jwtUtil = jwtUtil;
         this.wechatAuthPort = wechatAuthPort;
+        this.transactionTemplate = transactionTemplate;
+        this.clock = clock;
     }
 
     @Transactional
@@ -75,7 +83,7 @@ public class AuthApplicationService {
 
         seedDefaultCategories(user.getId());
 
-        return issueTokens(user, LocalDateTime.now());
+        return issueTokens(user, LocalDateTime.now(clock));
     }
 
     public Tokens login(String usernameOrEmail, String rawPassword) {
@@ -90,31 +98,32 @@ public class AuthApplicationService {
         if (!passwordHasher.matches(rawPassword, user.getPasswordHash())) {
             throw new InvalidCredentialsException();
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         user.recordLogin(now);
         userRepository.updateLastLogin(user.getId(), now);
         return issueTokens(user, now);
     }
 
     /**
-     * 微信小程序登录：code → openid → 按 openid 分流（命中登录 / 未命中静默注册）。
-     * 微信上游错误（{@link com.dailyschedule.infrastructure.wechat.WechatApiException}）直接上抛由 API 层映射。
+     * 微信小程序登录（显式无 {@code @Transactional}）：
+     * 1) 事务外调用 {@link WechatAuthPort#resolveOpenId(String)} 解析 openid；
+     * 2) 仅在查库/静默建户阶段开启短 {@link TransactionTemplate} 事务；
+     * 3) 进程内签发 JWT。
      */
-    @Transactional
     public Tokens wechatLogin(WechatLoginCommand cmd) {
         if (cmd == null || cmd.code() == null || cmd.code().isBlank()) {
             throw new IllegalArgumentException("登录凭证不能为空");
         }
         String openid = wechatAuthPort.resolveOpenId(cmd.code());
-        User user = userRepository.findByOpenid(openid)
-            .orElseGet(() -> registerWechatUser(openid));
-        return issueTokens(user, LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now(clock);
+        User user = transactionTemplate.execute(status -> {
+            User found = userRepository.findByOpenid(openid).orElseGet(() -> registerWechatUser(openid));
+            userRepository.updateLastLogin(found.getId(), now);
+            return found;
+        });
+        return issueTokens(user, now);
     }
 
-    /**
-     * 静默注册：username 取 {@code wx_} + openid 前 12 位（去连字符），
-     * password_hash 存随机 UUID 的 BCrypt 哈希（不可通过密码登录）。
-     */
     private User registerWechatUser(String openid) {
         String safe = openid.replace("-", "");
         String usernameBase = safe.length() >= 12 ? safe.substring(0, 12) : safe;
@@ -130,18 +139,12 @@ public class AuthApplicationService {
     }
 
     public Tokens refresh(String refreshToken) {
-        Claims claims = jwtUtil.parse(refreshToken, JwtUtil.TYPE_REFRESH);
-        if (claims == null) throw new InvalidCredentialsException();
-        Long userId;
-        try {
-            userId = Long.parseLong(claims.getSubject());
-        } catch (NumberFormatException e) {
-            throw new InvalidCredentialsException();
-        }
+        Long userId = jwtUtil.parseRefreshUserId(refreshToken)
+            .orElseThrow(InvalidCredentialsException::new);
         User user = userRepository.findById(userId)
             .filter(User::canLogin)
             .orElseThrow(InvalidCredentialsException::new);
-        return issueTokens(user, LocalDateTime.now());
+        return issueTokens(user, LocalDateTime.now(clock));
     }
 
     public User currentUser(Long userId) {
@@ -163,20 +166,6 @@ public class AuthApplicationService {
             category.setDescription(cat[2]);
             category.setUserId(userId);
             categoryRepository.save(category);
-        }
-    }
-
-    /** 用户名 / 邮箱重复（→ HTTP 409）。 */
-    public static class DuplicateAccountException extends RuntimeException {
-        public DuplicateAccountException(String message) {
-            super(message);
-        }
-    }
-
-    /** 登录信息不正确 / token 失效（→ HTTP 401）。 */
-    public static class InvalidCredentialsException extends RuntimeException {
-        public InvalidCredentialsException() {
-            super("用户名或密码错误");
         }
     }
 }

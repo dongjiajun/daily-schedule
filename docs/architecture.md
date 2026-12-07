@@ -15,10 +15,10 @@ flowchart TB
   end
 
   subgraph Backend["后端 · Spring Boot 3.4 (Java 21, DDD 四层)"]
-    API["API 层\n7 Controllers · Assemblers · GlobalExceptionHandler"]
-    App["应用层\nauth · event · category · tag · pet · todo"]
-    Domain["领域层\nEntity · DomainService · Repository 接口"]
-    Infra["基础设施层\nMyBatis-Plus · Flyway · Security/JWT · Caffeine · SSE · TaskScheduler (pool=3)"]
+    API["API 层\n7 Controllers · Assemblers · GlobalExceptionHandler\n(HTTP 边缘解析 CurrentUserService)"]
+    App["应用层\nauth · event · category · tag · pet · todo · notification\n(显式 userId · PetRewards / PetCompanion / ReminderDelivery)"]
+    Domain["领域层\nEntity · Value Object · Policy · @ExternalPort · Repository 接口"]
+    Infra["基础设施层\nMyBatis-Plus · Flyway · Security/JWT · Caffeine · SSE\nTaskScheduler (pool=3) · reminderDispatchExecutor"]
     API --> App --> Domain
     Infra --> Domain
   end
@@ -51,27 +51,33 @@ flowchart LR
 
 ## 认证与安全
 
-- **JWT 无状态认证**：Spring Security + `JwtAuthFilter` 保护 `/api/v1/**`，仅放行公开认证端点（`POST /api/v1/auth/register`、`login`、`refresh`、`wechat-login`）及 `/actuator/health`、`/swagger-ui/**`、`/api-docs/**`；**`/api/v1/auth/logout` 与 `/api/v1/auth/me` 均须认证**。
-- **微信小程序登录**：`POST /api/v1/auth/wechat-login` 通过 `WechatClient`（`RestClient`）调用微信 `jscode2session`（`WECHAT_APP_ID` / `WECHAT_APP_SECRET` 环境变量注入），按 `user.openid` 唯一索引静默登录或开户（微信用户 `password_hash` 为随机 BCrypt 哈希，不可密码登录；`code` 无效返回 `400`，上游异常返回 `502`）。
-- **多用户数据隔离**：所有业务表均包含 `user_id`，领域查询强制经 `CurrentUserService` 按当前用户过滤。
+- **JWT 无状态认证**：Spring Security + `JwtAuthFilter`（单次解析 JWT 注入 `userId`）保护 `/api/v1/**`，仅放行公开认证端点（`POST /api/v1/auth/register`、`login`、`refresh`、`wechat-login`）及 `/actuator/health`、`/swagger-ui/**`、`/api-docs/**`；**`/api/v1/auth/logout` 与 `/api/v1/auth/me` 均须认证**；`AuthController` 下发的 `dsa_sse_session` HttpOnly Cookie `Max-Age` 严格对齐 `accessTtl`。
+- **微信小程序登录**：`POST /api/v1/auth/wechat-login` 经领域外部端口 `WechatAuthPort`（`@ExternalPort`）与 `WechatClient`（2s connect / 3s read 超时 `RestClient`）调用微信 `jscode2session`；`AuthApplicationService.wechatLogin` 采用「事务外解析 `openid` → 短 `TransactionTemplate` 查库/静默建户 + 6 默认分类 → 进程内签发 JWT」两段式隔离，杜绝 HTTP 阻塞占用数据库连接（`code` 无效返回 `400`，上游异常返回 `502`）。
+- **多用户数据隔离**：所有业务表均包含 `user_id`，`CurrentUserService` 严格收口于 API 边界并将显式 `userId` 透传至应用层；`Event`/`Task`/`Category`/`Tag` 四仓储统一通过 `findByIdAndUserId(id, userId)` 执行 SQL 租户过滤（跨用户访问返回 `404`）。
 - **前端与小程序鉴权**：Web 端令牌存 `localStorage`，`frontend/src/core/lib/authInterceptor.ts` 负责 Bearer 注入、过期前 30s 单飞续签与 401 强制登出；小程序端由 `apps/miniprogram/src/lib/auth.ts` 与 `lib/api.ts` 独立实现（401 清态并静默重登）。
 
 ## 实时提醒通道与 SSE 时序
 
 ```mermaid
 sequenceDiagram
-  participant S as "TaskScheduler (pool=3)"
+  participant S as "ReminderScheduler (TaskScheduler)"
+  participant D as "ReminderDelivery (非事务)"
   participant R as "EventRepository"
-  participant C as "SseNotificationChannel"
+  participant C as "SseReminderChannel"
   participant E as "Browser EventSource"
 
-  Note over S: 每 30s 扫描未来 1h 设有 reminderMinutes 的 PLANNED 日程
-  S->>R: findUpcoming(now, now+1h)
-  R-->>S: upcoming events
-  alt 处于 remindAt ±30s 窗口且未超过 last_reminded_at
-    S->>C: send(event)
+  Note over S: 每 30s 委托 ReminderDelivery 扫描 [now-120s, now+1h] PLANNED 日程
+  S->>D: deliverDue(fetcher, mapper, onDelivered)
+  D->>R: findUpcoming(from, to)
+  R-->>D: candidate events
+  alt ReminderWindowPolicy.isDue 命中 [remindAt-30s, remindAt+120s] 且未提醒
+    D->>C: deliver(reminder) (事务外并行 AsyncTaskExecutor)
     C->>E: SSE reminder (凭 dsa_sse_session HttpOnly Cookie 鉴权)
-    S->>R: markReminded(id, now)
+    alt 存在 Delivered 或全为永久不可重试失败
+      D->>R: markReminded(id, now)
+    else 可重试失败或 NO_ACTIVE_SESSION
+      Note over D,R: 不写 last_reminded_at，保留在 120s 补发窗内重连/重试
+    end
   end
   Note over C,E: 每 30s 发送 heartbeat；EventSource 无法读取 HTTP 状态码，断线仅指数退避重连（上限 30s），401 清态登出仅由 REST authInterceptor 触发
 ```
@@ -94,13 +100,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  Act["日程完成 (非 COMPLETED -> COMPLETED)\n或 任务完成 (非 DONE -> DONE)\n或 日程取消 / 前端习惯专注事件"] --> Gate["PetApplicationService.grantReward\npet_rewards UNIQUE(pet_id, source, ref_id) 幂等"]
-  Gate -- "未命中且有宠物" --> Calc["PetDomainService.grant (RewardSource)\n-> Pet.applyInteraction (数值钳制唯一入口)"]
-  Calc --> Shop["商店消费 (POST /shop/purchase)\nFOOD 即时消费 / ACCESSORY 购买即装备"]
+  Act["日程完成 / 任务迁入 DONE\n或 日程取消 / 前端习惯专注事件"] --> Gate["PetRewards (显式 userId)\nPetRewardRepository.tryClaim 唯一键幂等"]
+  Gate -- "抢占成功且有宠物" --> Calc["Pet.applyReward(RewardSource, now)\n纯领域数值钳制与等级计算"]
+  Companion["PetCompanion (显式 userId)\n互动 · 购买 · 卸下配饰 · 非大事务逐条 decayAll"] --> Shop["商店消费 (POST /shop/purchase)\nFOOD 即时消费 / ACCESSORY 购买即装备"]
   Shop --> Render["渲染层 (useEquippedAccessoryName)\nAccessoryOverlay 叠放 | 皮肤 CSS filter"]
 ```
 
-- **经济闭环与幂等**：`RewardSource` 枚举统一产出数值（任务 +10 币/+20 经验、日程 +20/+30、专注 +5/+10、签到 +15/+10、习惯 +5/+10、取消日程 -10 心情）；`pet_rewards` 唯一键从数据库层防止状态来回切换刷币（无宠物或重复发放静默返回 `granted=false`）。`PetRepository`、`PetAccessoryRepository`、`PetInteractionRepository` 与 `PetRewardRepository` 构成完整仓储端口。
+- **经济闭环与幂等**：`RewardSource` 枚举统一产出数值（任务 +10 币/+20 经验、日程 +20/+30、专注 +5/+10、签到 +15/+10、习惯 +5/+10、取消日程 -10 心情）；`PetRewards` 经 `PetRewardRepository.tryClaim`（`INSERT IGNORE` + `pet_rewards` 唯一索引）实现不污染外层事务的幂等发放（无宠物或重复发放静默返回 `RewardOutcome.Skipped`）。`PetCompanion` 承接主人操作与 `PetStatusScheduler` 非全局大事务逐条衰减（`DecayPolicy` 由 `PetConfig` 装配）。`PetRepository`、`PetAccessoryRepository`、`PetInteractionRepository` 与 `PetRewardRepository` 构成完整仓储端口。
 - **装扮与持久化**：V8 迁移 11 款节日配饰与 `@daily-schedule/shared/holiday` 对齐（皮肤类以 CSS filter 近似，暂不支持多件库存与节日自动穿戴）；Web 端 `petStore` 仅将 `{ position, facing, isResting, emotionState }` 持久化至 `localStorage`（`pet-roaming-state`，瞬态情绪落盘前归一为 `idle`，恢复时按视口夹紧），后端数值态仍由 `pets` 表与 30s 轮询承载。
 
 ## 缓存与可观测性
@@ -116,10 +122,10 @@ flowchart LR
 
 | 层 | 包路径 | 职责 |
 |----|--------|------|
-| API | `api/controller/`, `api/assembler/`, `api/exception/` | 7 个 Controller（实现 OpenAPI 生成接口）、DTO↔Domain 转换、全局异常映射 |
-| 应用 | `application/{auth,event,category,tag,pet,todo}/` | 用例编排、事务边界、重名校验与缓存驱逐 |
-| 领域 | `domain/{user,event,category,tag,pet,task,notification}/` | 纯 POJO 实体、值对象、DomainService 与仓储接口（<!-- DOCS-CHECK: domain-files=35 -->） |
-| 基础设施 | `infrastructure/{persistence,security,config,scheduled,notification,wechat}/` | MyBatis-Plus 持久化、JWT/Filter、CORS/Cache/Scheduler、SSE、微信客户端 |
+| API | `api/controller/`, `api/assembler/`, `api/exception/` | 7 个 Controller（实现 OpenAPI 生成接口，边缘注入 `userId`）、DTO↔Domain 转换、全局异常映射 |
+| 应用 | `application/{auth,event,category,tag,pet,todo,notification}/` | 用例编排（`PetRewards`/`PetCompanion`/`ReminderDelivery`）、显式 `userId`、事务边界与缓存驱逐 |
+| 领域 | `domain/{user,event,category,tag,pet,task,notification,exception,port}/` | 纯 Java 实体、值对象、策略（`DecayPolicy`/`ReminderWindowPolicy`）、`@ExternalPort` 与仓储接口（<!-- DOCS-CHECK: domain-files=46 -->） |
+| 基础设施 | `infrastructure/{persistence,security,config,scheduled,notification,wechat}/` | MyBatis-Plus 持久化、JWT/Filter、CORS/Cache/Scheduler/`reminderDispatchExecutor`、SSE 通道、微信客户端 |
 
 ### Monorepo 工作区分层
 
@@ -134,7 +140,7 @@ flowchart LR
 
 ## 测试基线、CI 与容器化
 
-- **后端**：48 个测试类，360 条用例，H2 内存库（MySQL 兼容模式，含 ArchUnit 与配置/迁移护栏）（<!-- DOCS-CHECK: backend-test-classes=48 -->）
+- **后端**：34 个测试类，169 条用例，H2 内存库（MySQL 兼容模式，含单上下文垂直切片集成测试、零冻结 `ProjectArchitectureTest` 与配置/迁移护栏）（<!-- DOCS-CHECK: backend-test-classes=34 -->）
 - **Web 前端**：59 个测试文件，325 条用例，Vitest + jsdom（<!-- DOCS-CHECK: frontend-test-files=59 -->）
 - **Playwright E2E**：16 个 spec 文件，76 条用例（71 条功能用例 + 5 条 `@visual` 截图基线，视觉快照本地执行）（<!-- DOCS-CHECK: e2e-files=16 -->）
 - **微信小程序**：8 个测试文件，86 条用例，Vitest 纯逻辑（<!-- DOCS-CHECK: miniprogram-test-files=8 -->）

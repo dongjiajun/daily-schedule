@@ -1,9 +1,8 @@
 package com.dailyschedule.domain.pet;
 
 /**
- * 奖励发放记录端口。existsBySourceAndRefId 支撑幂等发放（唯一键 uk_reward_pet_source_ref）。
+ * 奖励发放记录端口：通过原子抢占 {@link #tryClaim(PetReward)} 支撑幂等发放（uk_reward_pet_source_ref）。
  */
 public interface PetRewardRepository {
-    boolean existsBySourceAndRefId(Long petId, RewardSource source, String refId);
-    void save(PetReward reward);
+    boolean tryClaim(PetReward reward);
 }

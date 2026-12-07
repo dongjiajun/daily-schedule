@@ -14,6 +14,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 class JwtAuthFilterTest {
@@ -26,9 +28,24 @@ class JwtAuthFilterTest {
 
     @BeforeEach
     void setUp() {
-        jwtUtil = new JwtUtil(SECRET, 900, 604800, null);
+        jwtUtil = spy(new JwtUtil(SECRET, 900, 604800, null));
         filter = new JwtAuthFilter(jwtUtil);
         chain = mock(FilterChain.class);
+    }
+
+    @Test
+    @DisplayName("单次解析令牌：每次认证请求仅调用一次 parse")
+    void parsesTokenOnce() throws Exception {
+        String token = jwtUtil.generateAccessToken(7L, "alice");
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        filter.doFilter(req, resp, chain);
+
+        verify(jwtUtil, times(1)).parseAccessUserId(token);
+        verify(jwtUtil, times(1)).parse(token, JwtUtil.TYPE_ACCESS);
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getPrincipal()).isEqualTo(7L);
     }
 
     @AfterEach

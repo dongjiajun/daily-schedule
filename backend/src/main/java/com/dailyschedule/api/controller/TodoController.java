@@ -8,6 +8,7 @@ import com.dailyschedule.api.generated.dto.TaskProfile;
 import com.dailyschedule.api.generated.dto.UpdateTaskRequest;
 import com.dailyschedule.application.todo.TodoApplicationService;
 import com.dailyschedule.domain.task.Task;
+import com.dailyschedule.infrastructure.security.CurrentUserService;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,15 +25,18 @@ public class TodoController implements TasksApi {
     private static final Logger log = LoggerFactory.getLogger(TodoController.class);
 
     private final TodoApplicationService todoAppService;
+    private final CurrentUserService currentUserService;
 
-    public TodoController(TodoApplicationService todoAppService) {
+    public TodoController(TodoApplicationService todoAppService, CurrentUserService currentUserService) {
         this.todoAppService = todoAppService;
+        this.currentUserService = currentUserService;
     }
 
     @Override
     public List<TaskProfile> listTasks(String status, String priority, Long tagId) {
-        log.info("listTasks: status={} priority={} tagId={}", status, priority, tagId);
-        List<Task> tasks = todoAppService.listTasks(status, priority, tagId);
+        Long userId = currentUserService.getCurrentUserId();
+        log.info("listTasks: userId={} status={} priority={} tagId={}", userId, status, priority, tagId);
+        List<Task> tasks = todoAppService.listTasks(userId, status, priority, tagId);
         return tasks.stream()
             .map(TodoAssembler::toTaskProfile)
             .collect(Collectors.toList());
@@ -41,30 +45,34 @@ public class TodoController implements TasksApi {
     @Override
     @ResponseStatus(HttpStatus.CREATED)
     public TaskProfile createTask(@Valid CreateTaskRequest request) {
-        log.info("createTask: title={}", request.getTitle());
-        Task created = todoAppService.createTask(TodoAssembler.toDomain(request));
+        Long userId = currentUserService.getCurrentUserId();
+        log.info("createTask: userId={} title={}", userId, request.getTitle());
+        Task created = todoAppService.createTask(userId, TodoAssembler.toDomain(request));
         return TodoAssembler.toTaskProfile(created);
     }
 
     @Override
     public TaskProfile updateTask(Long id, @Valid UpdateTaskRequest request) {
-        log.info("updateTask: id={}", id);
-        Task updated = todoAppService.updateTask(id, TodoAssembler.toDomain(request));
+        Long userId = currentUserService.getCurrentUserId();
+        log.info("updateTask: userId={} id={}", userId, id);
+        Task updated = todoAppService.updateTask(userId, id, TodoAssembler.toDomain(request));
         return TodoAssembler.toTaskProfile(updated);
     }
 
     @Override
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteTask(Long id) {
-        log.info("deleteTask: id={}", id);
-        todoAppService.deleteTask(id);
+        Long userId = currentUserService.getCurrentUserId();
+        log.info("deleteTask: userId={} id={}", userId, id);
+        todoAppService.deleteTask(userId, id);
     }
 
     @Override
     public TaskProfile moveTask(Long id, @Valid MoveTaskRequest request) {
-        log.info("moveTask: id={} status={}", id, request.getStatus());
+        Long userId = currentUserService.getCurrentUserId();
+        log.info("moveTask: userId={} id={} status={}", userId, id, request.getStatus());
         int sortOrder = request.getSortOrder() != null ? request.getSortOrder() : 0;
-        Task moved = todoAppService.moveTask(id, request.getStatus().getValue(), sortOrder);
+        Task moved = todoAppService.moveTask(userId, id, request.getStatus().getValue(), sortOrder);
         return TodoAssembler.toTaskProfile(moved);
     }
 }

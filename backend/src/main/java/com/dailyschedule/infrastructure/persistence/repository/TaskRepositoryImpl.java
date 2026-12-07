@@ -1,5 +1,6 @@
 package com.dailyschedule.infrastructure.persistence.repository;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.dailyschedule.domain.tag.Tag;
 import com.dailyschedule.domain.task.*;
 import com.dailyschedule.infrastructure.persistence.mapper.TagMapper;
@@ -36,6 +37,15 @@ public class TaskRepositoryImpl implements TaskRepository {
     }
 
     @Override
+    public Optional<Task> findByIdAndUserId(Long id, Long userId) {
+        TaskPO po = taskMapper.selectOne(new LambdaQueryWrapper<TaskPO>()
+            .eq(TaskPO::getId, id)
+            .eq(TaskPO::getUserId, userId));
+        if (po == null) return Optional.empty();
+        return Optional.of(loadWithTags(List.of(po)).get(0));
+    }
+
+    @Override
     public List<Task> findByUserId(Long userId, TaskStatus status, TaskPriority priority, Long tagId) {
         String statusStr = status != null ? status.name() : null;
         String priorityStr = priority != null ? priority.name() : null;
@@ -52,11 +62,12 @@ public class TaskRepositoryImpl implements TaskRepository {
         task.setCreatedAt(po.getCreatedAt());
         task.setUpdatedAt(po.getUpdatedAt());
 
-        // 插入标签关联
+        // 批量插入标签关联
         if (task.getTagIds() != null && !task.getTagIds().isEmpty()) {
-            for (Long tagId : task.getTagIds()) {
-                taskTagMapper.insert(new TaskTagPO(task.getId(), tagId));
-            }
+            List<TaskTagPO> mappings = task.getTagIds().stream()
+                .map(tagId -> new TaskTagPO(task.getId(), tagId))
+                .collect(Collectors.toList());
+            taskTagMapper.batchInsert(mappings);
         }
 
         // 回填标签详情，保证创建响应含 tags
@@ -74,9 +85,10 @@ public class TaskRepositoryImpl implements TaskRepository {
         // 显式提供时为新集合，未提供时保留 findById 加载的既有关联）
         taskTagMapper.deleteByTaskId(task.getId());
         if (task.getTagIds() != null && !task.getTagIds().isEmpty()) {
-            for (Long tagId : task.getTagIds()) {
-                taskTagMapper.insert(new TaskTagPO(task.getId(), tagId));
-            }
+            List<TaskTagPO> mappings = task.getTagIds().stream()
+                .map(tagId -> new TaskTagPO(task.getId(), tagId))
+                .collect(Collectors.toList());
+            taskTagMapper.batchInsert(mappings);
         }
 
         // 重新加载以获取 updated_at

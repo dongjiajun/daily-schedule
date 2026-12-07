@@ -8,6 +8,7 @@ public interface EventRepository {
     List<Event> findByRange(LocalDateTime start, LocalDateTime end, Long userId, EventFilter filter, int page, int size);
     long countByRange(LocalDateTime start, LocalDateTime end, Long userId, EventFilter filter);
     Optional<Event> findById(Long id);
+    Optional<Event> findByIdAndUserId(Long id, Long userId);
     Event save(Event event);
     void delete(Long id);
 

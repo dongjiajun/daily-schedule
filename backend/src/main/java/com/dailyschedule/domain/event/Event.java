@@ -4,7 +4,7 @@ import com.dailyschedule.domain.tag.Tag;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -23,7 +23,8 @@ public class Event {
     private Long categoryId;
     private String categoryName;
     private String categoryColor;
-    private Set<Long> tagIds = new HashSet<>();
+    /** null 表示部分更新时未触及标签（保留既有）；空集合表示显式清空。 */
+    private Set<Long> tagIds;
     private List<Tag> tags = new ArrayList<>();
     private Long userId;
     private LocalDateTime lastRemindedAt;
@@ -52,6 +53,17 @@ public class Event {
     /** 计划中的日程才参与提醒和冲突检测。 */
     public boolean isActive() {
         return status == null || status == EventStatus.PLANNED;
+    }
+
+    /** 检测当前活跃日程是否与已有活跃日程存在半开区间重叠（自动排除同 ID 自身）。 */
+    public boolean hasConflictWith(Collection<Event> existingEvents) {
+        if (!this.isActive() || existingEvents == null || existingEvents.isEmpty()) {
+            return false;
+        }
+        return existingEvents.stream()
+            .filter(other -> other.getId() == null || !other.getId().equals(this.id))
+            .filter(Event::isActive)
+            .anyMatch(this::isOverlapping);
     }
 
     public void update(Event data) {

@@ -41,13 +41,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         if (SecurityContextHolder.getContext().getAuthentication() == null) {
             String token = extractToken(request);
-            if (token != null && jwtUtil.validateToken(token)) {
-                Long userId = jwtUtil.getUserId(token);
-                if (userId != null) {
+            if (token != null) {
+                jwtUtil.parseAccessUserId(token).ifPresent(userId -> {
                     UsernamePasswordAuthenticationToken auth =
                         new UsernamePasswordAuthenticationToken(userId, null, List.of());
                     SecurityContextHolder.getContext().setAuthentication(auth);
-                }
+                });
             }
         }
         filterChain.doFilter(request, response);

@@ -118,7 +118,7 @@ class ServiceCacheTest {
     void update_evictsUserCache() {
         Category existing = category(1L, 1L);
         Category data = category(1L, 1L);
-        when(categoryRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(categoryRepository.findByIdAndUserId(1L, 1L)).thenReturn(Optional.of(existing));
         when(categoryRepository.save(existing)).thenReturn(existing);
         when(categoryRepository.findAll(1L)).thenReturn(List.of(existing));
 
@@ -133,7 +133,7 @@ class ServiceCacheTest {
     @DisplayName("delete：清空该用户缓存，下次 listAll 重新查库")
     void delete_evictsUserCache() {
         Category existing = category(1L, 1L);
-        when(categoryRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(categoryRepository.findByIdAndUserId(1L, 1L)).thenReturn(Optional.of(existing));
         when(categoryRepository.findAll(1L)).thenReturn(List.of(existing));
 
         categoryService.listAll(1L);
@@ -185,7 +185,7 @@ class ServiceCacheTest {
         Category existing = category(1L, 1L);
         Category data = category(1L, 1L);
         data.setName("新名字");
-        when(categoryRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(categoryRepository.findByIdAndUserId(1L, 1L)).thenReturn(Optional.of(existing));
         when(categoryRepository.existsByNameExcludingId("新名字", 1L, 1L)).thenReturn(false);
         when(categoryRepository.save(existing)).thenReturn(existing);
         when(categoryRepository.findAll(1L)).thenReturn(List.of(existing));

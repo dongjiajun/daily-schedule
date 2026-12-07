@@ -26,9 +26,7 @@ public class EventAssembler {
         e.setReminderMinutes(dto.getReminderMinutes());
         e.setStatus(toDomainStatus(dto.getStatus()));
         e.setCategoryId(dto.getCategoryId());
-        if (dto.getTagIds() != null) {
-            e.setTagIds(Set.copyOf(dto.getTagIds()));
-        }
+        e.setTagIds(dto.getTagIds() != null ? Set.copyOf(dto.getTagIds()) : Set.of());
         return e;
     }
 
