@@ -21,19 +21,19 @@
 - **THEN** 该事件不被查询到，不触发提醒
 
 ### Requirement: 触发窗口限制（±30s）
-系统 SHALL 仅在 `remindAt` 落在 `[now - 30s, now + 30s)` 半开区间内时才触发提醒。此窗口确保在 30s 轮询周期内恰好触发一次。
+`ReminderWindowPolicy` SHALL 使用非对称窗口 `[remindAt - 30s, remindAt + 120s]`（且不超过 `scheduledAt` 上限与 `last_reminded_at < remindAt` 幂等前提）判定是否触发提醒：保留提前 30s 前导容差，并将滞后补发容差扩展至 120s，使全部通道临时失败的提醒可在后续 30s 轮询周期内安全补发。
 
 #### Scenario: remindAt 在窗口内触发
-- **WHEN** `now=09:00:00`，`remindAt=09:00:10`（窗口内）
-- **THEN** `withinWindow(remindAt, now)` 返回 true，触发提醒
+- **WHEN** `now=09:00:00`，`remindAt=09:00:10`（30s 前导窗口内）或 `remindAt=08:58:30`（120s 补发窗口内）
+- **THEN** `ReminderWindowPolicy.isDue` 返回 `true`，触发提醒
 
 #### Scenario: remindAt 在窗口前不触发
-- **WHEN** `now=09:00:00`，`remindAt=08:59:00`（窗口前 60s）
+- **WHEN** `now=09:00:00`，`remindAt=09:00:45`（未到 30s 前导窗口）或 `remindAt=08:57:00`（已超 120s 补发窗口）
 - **THEN** 跳过该事件，不触发提醒
 
 #### Scenario: remindAt 恰好在窗口边界
-- **WHEN** `now=09:00:00`，`remindAt=08:59:30`（恰好窗口起始）
-- **THEN** `withinWindow` 返回 true（`remindAt >= now-30s`）
+- **WHEN** `now=09:00:00`，`remindAt=09:00:30`（前导边界）或 `remindAt=08:58:00`（补发边界）
+- **THEN** `ReminderWindowPolicy.isDue` 按闭区间边界返回 `true`
 
 ### Requirement: 幂等跳过已提醒事件
 系统 SHALL 使用 `event.last_reminded_at` 字段实现幂等。若 `last_reminded_at >= remindAt`，SHALL 跳过该事件，避免同一次提醒在连续轮询周期中重复触发。
@@ -51,37 +51,49 @@
 - **THEN** `last_reminded_at < remindAt`，`alreadyReminded()` 返回 false，正常触发
 
 ### Requirement: 多通道分发容错
-系统 SHALL 遍历所有注入的 `NotificationChannel` bean 并依次调用 `send(event)`。单个通道抛出异常时 SHALL 被 catch 并记录日志，不影响其他通道继续执行。所有通道处理完毕后 SHALL 调用 `eventRepository.markReminded(id, now)`。
+`ReminderDelivery`（非 `@Transactional`）SHALL 在事务外通过 Spring 托管 `AsyncTaskExecutor` 并行调用所有 `ReminderChannel`（删除死方法 `supports(NotificationType)` 与枚举 `EMAIL`/`SMS`），将通道异常与超时归一化为 `ChannelOutcome`；仅当至少一个通道返回 `Delivered` 或全部通道均永久不可重试时才回调标记 `last_reminded_at`。
 
 #### Scenario: 两个通道均成功
-- **WHEN** 系统有 BrowserNotification 和另一个通道均正常
-- **THEN** 两个通道均被调用，`markReminded` 被调用一次
+- **WHEN** 通道 A 与通道 B 均在事务外正常返回 `Delivered`
+- **THEN** 两个通道均被调用，`onDelivered`（`markReminded`）被调用一次
 
 #### Scenario: 一个通道失败不影响其他
-- **WHEN** 通道 A 抛出 RuntimeException，通道 B 正常
-- **THEN** 通道 B 仍被调用，`markReminded` 仍被调用，错误日志记录通道 A 的异常
+- **WHEN** 通道 A 抛出异常或超时，而通道 B 正常返回 `Delivered`
+- **THEN** 通道 B 仍被调用并返回 `Delivered`，`onDelivered` 被调用，错误日志记录通道 A 异常
 
 #### Scenario: 多个事件独立处理
-- **WHEN** 同时存在 3 个待提醒事件：事件1在窗口内、事件2在窗口外、事件3已提醒过
-- **THEN** 仅事件1触发提醒分发和 `markReminded`，事件2和事件3被跳过
+- **WHEN** 同时存在 3 个待提醒事件：事件 1 在窗口内、事件 2 在窗口外、事件 3 已提醒过
+- **THEN** 仅事件 1 触发提醒分发和 `onDelivered`，事件 2 和事件 3 被跳过
+
+#### Scenario: 全部通道可重试失败时不标记已提醒并在补发窗重试
+- **WHEN** 所有 `ReminderChannel` 均返回可重试 `Failed`（无任何 `Delivered`）
+- **THEN** `ReminderDelivery` 不调用 `onDelivered`，`event.last_reminded_at` 保持 `null`；下一周期 `Clock` 前进 30s 且仍在 120s 补发窗内时自动重试投递
+
+#### Scenario: 仅离线跳过时不写库且窗内重连可补收
+- **WHEN** 用户无活跃 SSE 连接且无其他可投递通道（全部通道返回 `Skipped(NO_ACTIVE_SESSION)`）
+- **THEN** 不写入 `last_reminded_at`，用户在补发窗口内重连后可在下一次调度周期收到提醒，过窗后自动淘汰
 
 ### Requirement: SSE 推送 JSON 格式提醒
-`BrowserNotificationService.send(event)` SHALL 将事件序列化为 JSON 格式 `{"id":<id>,"title":"<title>","startTime":"<ISO>","reminderMinutes":<minutes>}` 并通过 `SseEmitterManager.sendToUser(event.userId, payload)` 推送给对应用户。SHALL 仅支持 `NotificationType.BROWSER`。序列化失败时 SHALL 记录错误日志并返回（不推送）。
+`SseReminderChannel` SHALL 替代 `BrowserNotificationService` 实现 `ReminderChannel`：对 `EventReminderPayload` 序列化兼容 v3.5.1 的 JSON `{"id":<id>,"title":"<title>","startTime":"<ISO>","reminderMinutes":<minutes>}` 并经 `SseEmitterManager.sendToUser` 推送，按实际送达数返回 `Delivered`、`Skipped(NO_ACTIVE_SESSION)` 或 `Failed`。
 
 #### Scenario: 正常推送提醒 JSON
-- **WHEN** 事件 id=42, title="团队周会", startTime="2026-05-10T09:00:00", reminderMinutes=15
-- **THEN** SSE 事件名 "reminder"，payload 为 `{"id":42,"title":"团队周会","startTime":"2026-05-10T09:00:00","reminderMinutes":15}`
+- **WHEN** 事件 `id=42`、`title="团队周会"`、`startTime="2026-05-10T09:00:00"`、`reminderMinutes=15` 且用户有活跃连接
+- **THEN** SSE 事件名 `"reminder"`，payload 为 `{"id":42,"title":"团队周会","startTime":"2026-05-10T09:00:00","reminderMinutes":15}`，返回 `Delivered`
 
 #### Scenario: 特殊字符正确 JSON 转义
 - **WHEN** 事件标题含引号、反斜杠、换行符
 - **THEN** JSON payload 中特殊字符被正确转义
 
 #### Scenario: reminderMinutes 为 null 时正常序列化
-- **WHEN** 事件 reminderMinutes 为 null
-- **THEN** JSON payload 中 `"reminderMinutes":null`
+- **WHEN** 测试或调用方传入 `reminderMinutes=null` 的事件载荷进行 JSON 序列化
+- **THEN** JSON payload 中 `"reminderMinutes":null` 正常输出（零异常）
+
+#### Scenario: 无活跃 SSE 连接返回 Skipped
+- **WHEN** `SseEmitterManager.sendToUser` 返回 `0`（用户无活跃连接）
+- **THEN** `SseReminderChannel` 返回 `ChannelOutcome.Skipped(SSE, NO_ACTIVE_SESSION)`
 
 ### Requirement: SseEmitterManager 按 userId 路由与失败自动清理
-`SseEmitterManager` SHALL 使用 `ConcurrentHashMap<Long, CopyOnWriteArrayList<SseEmitter>>` 维护每个用户的 SSE 连接列表。`register(userId)` SHALL 创建 `SseEmitter(0L)`（永不超时）并注册 `onCompletion`/`onTimeout`/`onError` 回调自动移除。`sendToUser(userId, event)` SHALL 向该用户的所有 emitter 推送名为 `"reminder"` 的 SSE 事件。发送期间 `IOException` SHALL 导致该 emitter 被移除，不影响同用户的其他 emitter。
+`SseEmitterManager` SHALL 维护按 `userId` 隔离的 `SseEmitter` 列表；`sendToUser(userId, event)` SHALL 返回实际成功送达的 emitter 数量（`int`），在发送发生 `IOException` 时移除失效连接但不影响同用户其余健康连接。
 
 #### Scenario: 注册增加活跃连接数
 - **WHEN** 调用 `register(userId=1L)`
@@ -89,15 +101,15 @@
 
 #### Scenario: 多 emitter 按用户隔离
 - **WHEN** 用户 1 注册 2 个 emitter，用户 2 注册 1 个 emitter
-- **THEN** `sendToUser(1L, payload)` 仅推送给用户 1 的 2 个 emitter，用户 2 不收
+- **THEN** `sendToUser(1L, payload)` 仅推送给用户 1 的 2 个 emitter 并返回 `2`，用户 2 不收
 
 #### Scenario: IOException 自动移除失败 emitter
-- **WHEN** 用户 1 有 2 个 emitter，其中 1 个在 send 时抛 IOException
-- **THEN** 失败 emitter 被移除，activeCount 减 1，另一个 emitter 正常收到推送
+- **WHEN** 用户 1 有 2 个 emitter，其中 1 个在 send 时抛 `IOException`
+- **THEN** 失败 emitter 被移除，`activeCount` 减 1，另一个 emitter 正常收到推送，`sendToUser` 返回 `1`
 
 #### Scenario: 用户无 emitter 时不抛异常
 - **WHEN** 调用 `sendToUser(userId=99L, payload)` 但该用户未注册任何 emitter
-- **THEN** 静默返回，不抛异常
+- **THEN** 静默返回 `0`，不抛异常
 
 ### Requirement: SSE 连接握手与定时心跳
 `SseEmitterManager.register(userId)` 在连接注册成功后 SHALL 立即发送事件名为 `connect`、数据为 `"connected"` 的握手事件；系统 SHALL 按 `sse.heartbeat.intervalMs`（默认 `30000` ms）定时向所有活跃连接发送事件名为 `heartbeat`、数据为 `"ping"` 的心跳事件，并在发送 `IOException` 时移除失效连接与空用户条目；`ScheduleConfig.taskScheduler()` 池大小 SHALL ≥ 3 以容纳提醒、衰减与心跳三类定时任务。

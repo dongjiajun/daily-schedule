@@ -32,30 +32,38 @@ Flyway 新迁移 `V9__add_user_openid.sql` SHALL 为 `user` 表新增 `openid VA
 - **THEN** 其 `openid` 列为 NULL，用户名密码登录行为不变
 
 ### Requirement: 微信静默注册与再登录
-应用层 SHALL 实现 `wechatLogin` 用例：`code` → 微信 `jscode2session` 换 `openid` → 按 `openid` 查用户 → 命中则直接签发 JWT；未命中则静默创建新用户（`username` 自动生成 `wx_<openid 前缀>` 且符合 `^[a-zA-Z0-9_]+$`，`password_hash` 存随机不可知 BCrypt 哈希使其无法通过密码登录，`openid` 落库）并签发 JWT。SHALL NOT 影响 Web 端用户名密码注册/登录链路。
+`AuthApplicationService.wechatLogin` SHALL 移除外层 `@Transactional`，严格按「事务外调用 `WechatAuthPort.resolveOpenId(code)` → 短 `TransactionTemplate` 事务内按 `openid` 查找或静默注册并初始化 6 个默认分类 → 进程内签发 JWT」执行；上游微信接口异常时 SHALL NOT 开启数据库写事务。
 
 #### Scenario: 首次登录静默注册
-- **WHEN** openid 未关联任何用户时调用 wechat-login
-- **THEN** 创建新用户（username 为 `wx_` 前缀自动生成、password_hash 为随机哈希），`user.openid` 写入，返回 200 LoginResponse
+- **WHEN** `openid` 未关联任何用户时调用 `wechatLogin`
+- **THEN** 先在无活跃数据库事务下解析 `openid`，再于短写事务内创建 `wx_<openid 前缀>` 用户与 6 个默认分类并返回 200 `LoginResponse`
 
 #### Scenario: 再次登录命中同一用户
-- **WHEN** 同一微信账号二次登录（openid 已关联用户）
-- **THEN** 不创建新用户，直接返回该用户的 LoginResponse
+- **WHEN** 同一微信账号二次登录（`openid` 已关联用户）
+- **THEN** 不创建新用户，直接返回该用户的 `LoginResponse`
 
 #### Scenario: Web 登录不受影响
 - **WHEN** 已有 Web 用户使用用户名密码调用 `/auth/login`
-- **THEN** 行为与变更前完全一致（校验、JWT 签发、SSE Cookie 下发均不变）
+- **THEN** 校验、JWT 签发与 SSE Cookie 下发行为均保持不变
+
+#### Scenario: 微信上游失败时直接上抛且不开启写事务
+- **WHEN** `WechatAuthPort.resolveOpenId` 抛出 `WechatApiException`（40029 或上游网络错误）
+- **THEN** 异常直接由 API 层映射为 400 或 502，不触发数据库写入也不持有事务连接
 
 ### Requirement: 微信 jscode2session 客户端
-基础设施层 SHALL 新增 `WechatClient`，封装微信 `GET https://api.weixin.qq.com/sns/jscode2session`（参数 `appid`/`secret`/`js_code`/`grant_type=authorization_code`）。`appid`/`secret` SHALL 通过配置项 `wechat.app-id` / `wechat.app-secret` 注入（环境变量优先，仓库不落明文）。
+`WechatAuthPort` SHALL 标注 `@ExternalPort` 并迁入领域层 `domain.user`；基础设施层 `WechatClient` SHALL 实现该端口、为 `RestClient` 配置显式连接（2s）与读取（3s）超时，并在发起外部 HTTP 请求前执行运行时非事务断言（禁止处于活跃数据库事务中）。
 
 #### Scenario: 配置注入
-- **WHEN** 应用启动并加载配置
-- **THEN** `wechat.app-id` 与 `wechat.app-secret` 从 `application.yml` 占位符解析（`WECHAT_APP_ID`/`WECHAT_APP_SECRET` 环境变量可覆盖）
+- **WHEN** 应用启动并装配 `WechatClient`
+- **THEN** `WechatClient` 实现 `domain.user.WechatAuthPort`，`wechat.app-id`/`wechat.app-secret` 占位符正常注入，且配置了 `2s/3s` 连接与读取超时
 
 #### Scenario: 成功解析 openid
-- **WHEN** 微信返回 `{ openid, session_key, errcode: 0 }`
-- **THEN** `WechatClient` 返回 openid，应用层继续登录/注册分流
+- **WHEN** 微信返回 `text/plain` JSON `{ openid, session_key, errcode: 0 }`（或 `40029`/5xx 错误码）
+- **THEN** `WechatClient` 正常返回 `openid` 或映射对应 `WechatApiException`（日志脱敏不打印凭据）
+
+#### Scenario: 事务内误调 WechatClient 触发运行时非事务断言拦截
+- **WHEN** 在活跃数据库事务（`TransactionSynchronizationManager.isActualTransactionActive() == true`）内误调 `WechatClient.resolveOpenId`
+- **THEN** 客户端在发起外部 HTTP 前直接抛出 `IllegalStateException`，阻断事务内阻塞外呼
 
 ### Requirement: 小程序端登录接入（骨架级）
 小程序 SHALL 在首页接入登录链路：调用 `Taro.login()` 获取 code → 请求 `/auth/wechat-login` → 成功后 token 持久化到本地存储（`Taro.setStorageSync`），页面展示登录态（用户名/登录状态）；失败时展示错误提示。完整业务页面（日历/任务/宠物）在后续变更接入，本变更仅验证 code→JWT 链路。

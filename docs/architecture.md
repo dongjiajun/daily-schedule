@@ -134,7 +134,7 @@ flowchart LR
 | `frontend/` | React 19 + Vite 8 Web 应用（`core/` 基础设施 + `modules/{calendar,todo,pet}` + `components/layout/` + `api/` 自动生成 SDK）；详情见 [frontend/component-catalog.md](frontend/component-catalog.md) |
 | `apps/miniprogram/` | Taro 4.2 + React 18 微信小程序（5 个 TabBar 页面与 `lib/` 数据层）；详情见 [miniprogram/overview.md](miniprogram/overview.md) |
 | `packages/shared/` | 无 React/DOM 依赖的共享包，通过 `@daily-schedule/shared/holiday`、`@daily-schedule/shared/pet` 与 `eventBus` 子路径导出 |
-| `specs/` & `openspec/` | OpenAPI 契约与变更日志；OpenSpec 主规格（<!-- DOCS-CHECK: specs-count=72 -->）与三档 schema 模板 |
+| `specs/` & `openspec/` | OpenAPI 契约与变更日志；OpenSpec 主规格（<!-- DOCS-CHECK: specs-count=73 -->）与三档 schema 模板 |
 
 - **包管理与编排**：根目录强制使用 `pnpm`（`.npmrc` `engine-strict=true`）；`pnpm run build` 按拓扑顺序构建（`shared → frontend / miniprogram`）；`pnpm run verify` 经 Turborepo 跨包并行、包内串行执行各端检验。
 
